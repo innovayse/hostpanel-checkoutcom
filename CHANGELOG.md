@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this plugin are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0]
+
+The first release; the version in `plugin.json` and the project is 1.0.0, and the release tag is `v1.0.0`.
+
+### Added
+
+- Checkout.com payment gateway plugin published by Innovayse, built against `Hostpanel.Sdk` 3.5.0, manifest version 2.
+- Payments through Checkout.com's hosted payments page. The payer is redirected only to a `checkout.com` address, and the return address must be an absolute `https` address.
+- A status read that follows the page to the payment made on it. A payment is `Paid` only when Checkout.com says the money was taken and the answer checks out: it is the payment the page names, its currency is one the plugin knows and its amount is a positive whole number of minor units. Anything else that says paid is `Pending` and logs a warning. Amounts are never rounded and never wrap.
+- Only a page Checkout.com does not know is `Declined`, apart from the final statuses of Checkout.com itself. Every refusal, outage and timeout is raised, so the host asks again.
+- Full and partial refunds of a paid payment, safe to retry: the host's refund id is the `Cko-Idempotency-Key` and the reference of the refund, a retry looks the reference up among the payment's actions, and a refund is not sent when the total refunded cannot be read or already covers it with no earlier refund to answer.
+- Typed settings: mode, sandbox and production secret keys (secrets, trimmed and checked against the mode before any call), currency, and the optional account prefix, processing channel and billing country, with English, Russian and Armenian texts.
+- A page unknown under the key of the mode but known under the key of the other mode is raised as a mode mismatch.
+- No webhook and no external origin: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of the status.
+- A neutral plugin icon, cover and screenshots in `screenshots/`, with their SVG sources in `design/`, shipped in the package. They carry no Checkout.com logo, because the logo is only offered in a media kit behind a request form; see the README.
+- Unit tests over a fake HTTP handler, a layer architecture test, the house rules in `rules/`, `ci.yml` and a signed `release.yml`.
