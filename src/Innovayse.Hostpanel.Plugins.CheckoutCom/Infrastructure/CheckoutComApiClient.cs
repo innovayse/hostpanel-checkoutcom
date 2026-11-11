@@ -28,6 +28,12 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
     /// <summary>The media type of every request and answer.</summary>
     private const string JsonMediaType = "application/json";
 
+    /// <summary>The warning for a refused call whose answer names no error type.</summary>
+    private const string RefusalTemplate = "Checkout.com {Operation} answered HTTP {Status}";
+
+    /// <summary>The warning for a refused call whose answer names an error type.</summary>
+    private const string RefusalWithTypeTemplate = RefusalTemplate + " {ErrorType}";
+
     /// <summary>The longest one call may take before it counts as a timeout.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
@@ -57,12 +63,7 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
     /// <param name="secretKey">The Checkout.com secret key, sandbox or production.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="time">The clock the timeout of a call runs on.</param>
-    public CheckoutComApiClient(
-        HttpClient http,
-        Uri baseAddress,
-        string secretKey,
-        ILogger logger,
-        TimeProvider time)
+    public CheckoutComApiClient(HttpClient http, Uri baseAddress, string secretKey, ILogger logger, TimeProvider time)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(secretKey);
 
@@ -89,12 +90,19 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
 
     /// <inheritdoc/>
     /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
-    public async Task<CheckoutComPaymentPage> GetPaymentPageAsync(string pageId, CancellationToken ct)
+    public async Task<CheckoutComPaymentPage?> GetPaymentPageAsync(string pageId, CancellationToken ct)
     {
         var operation = CheckoutComOperations.GetPaymentPage;
         var path = CheckoutComEndpoints.HostedPayment(pageId);
-        var text = await SendAsync(HttpMethod.Get, path, operation, null, null, ct);
-        return Read<CheckoutComPaymentPageWire>(text, operation).ToDomain();
+        try
+        {
+            var text = await SendAsync(HttpMethod.Get, path, operation, null, null, ct);
+            return Read<CheckoutComPaymentPageWire>(text, operation).ToDomain();
+        }
+        catch (CheckoutComApiException ex) when (ex.Kind == CheckoutComFailureKind.NotFound)
+        {
+            return null;
+        }
     }
 
     /// <inheritdoc/>
@@ -210,11 +218,15 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
             // An HTML or empty error page: the status alone is reported.
         }
 
-        _logger.LogWarning(
-            "Checkout.com {Operation} answered HTTP {Status} {ErrorType}",
-            operation,
-            (int)status,
-            errorType);
+        if (errorType is null)
+        {
+            _logger.LogWarning(RefusalTemplate, operation, (int)status);
+        }
+        else
+        {
+            _logger.LogWarning(RefusalWithTypeTemplate, operation, (int)status, errorType);
+        }
+
         var kind = status == HttpStatusCode.NotFound ? CheckoutComFailureKind.NotFound : CheckoutComFailureKind.Refused;
         return new CheckoutComApiException(operation, kind, status, errorType);
     }

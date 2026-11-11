@@ -81,8 +81,8 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// Every image in the screenshots folder is a real WebP of exactly 1600 by 1000 pixels inside the marketplace
-    /// size limit, there are at most ten, and each has its editable SVG source in the design folder.
+    /// Every image in the screenshots folder is a real WebP of exactly 1600 by 1000 pixels inside the marketplace size
+    /// limit, there are at most ten, and each has its editable SVG source in the design folder.
     /// </summary>
     [Fact]
     public void Screenshots_AreOfTheListingSizeAndHaveSources()

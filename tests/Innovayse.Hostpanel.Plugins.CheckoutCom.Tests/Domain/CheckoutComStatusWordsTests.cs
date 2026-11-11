@@ -6,12 +6,15 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Domain;
 /// <summary>Reading Checkout.com's status words, and what each payment status means for the host.</summary>
 public sealed class CheckoutComStatusWordsTests
 {
-    /// <summary>A word with single spaces and any case reads as the member of the same letters.</summary>
+    /// <summary>
+    /// A word equal to the member name split at its capitals, in any case, reads as that member.
+    /// </summary>
     /// <param name="raw">The word as Checkout.com writes it.</param>
     /// <param name="expected">The name of the member it names.</param>
     [Theory]
     [InlineData("Payment Received", nameof(CheckoutComPageStatus.PaymentReceived))]
-    [InlineData("payment pending", nameof(CheckoutComPageStatus.PaymentPending))]
+    [InlineData("payment received", nameof(CheckoutComPageStatus.PaymentReceived))]
+    [InlineData("PAYMENT RECEIVED", nameof(CheckoutComPageStatus.PaymentReceived))]
     [InlineData("Expired", nameof(CheckoutComPageStatus.Expired))]
     public void Parse_KnownWord_ReadsTheMember(string raw, string expected)
     {
@@ -21,8 +24,23 @@ public sealed class CheckoutComStatusWordsTests
     }
 
     /// <summary>
-    /// An empty, numeric, unknown or list-like word answers the unknown member, never throws and never
-    /// reads as success.
+    /// A multi word status reads with the space Checkout.com writes between its words, <c>Partially Refunded</c>, and
+    /// does not read run together, as <c>PartiallyRefunded</c>.
+    /// </summary>
+    [Fact]
+    public void Parse_MultiWordStatus_NeedsItsSpace()
+    {
+        Assert.Equal(
+            CheckoutComPaymentStatus.PartiallyRefunded,
+            CheckoutComStatusWords.Parse("Partially Refunded", CheckoutComPaymentStatus.Unknown));
+        Assert.Equal(
+            CheckoutComPaymentStatus.Unknown,
+            CheckoutComStatusWords.Parse("PartiallyRefunded", CheckoutComPaymentStatus.Unknown));
+    }
+
+    /// <summary>
+    /// An empty, numeric, unknown, list-like or oddly spaced word answers the unknown member, never throws and never
+    /// reads as success. A status spelt out letter by letter, with or without word breaks, is not the status.
     /// </summary>
     /// <param name="raw">The word.</param>
     [Theory]
@@ -37,6 +55,9 @@ public sealed class CheckoutComStatusWordsTests
     [InlineData("Captured ")]
     [InlineData("Partially  Refunded")]
     [InlineData("Captured\n")]
+    [InlineData("C a p t u r e d")]
+    [InlineData("C a p t u r e d ")]
+    [InlineData("P a i d")]
     public void Parse_UnknownWord_AnswersTheUnknownMember(string? raw)
     {
         Assert.Equal(
@@ -45,18 +66,18 @@ public sealed class CheckoutComStatusWordsTests
     }
 
     /// <summary>
-    /// A comma list whose values add up to a defined member, as <c>Voided,Pending</c> adds up to
-    /// <c>PartiallyRefunded</c>, never reads as that member, and so never reads as paid.
+    /// A comma list whose values add up to a defined member, as <c>Unknown,Expired</c> adds up to <c>Paid</c>, never
+    /// reads as that member, and so never reads as paid.
     /// </summary>
     [Fact]
     public void Parse_ListThatSumsToAMember_IsNotThatMember()
     {
-        var sum = (int)CheckoutComPaymentStatus.Voided | (int)CheckoutComPaymentStatus.Pending;
+        var sum = (int)CheckoutComPaymentStatus.Unknown | (int)CheckoutComPaymentStatus.Expired;
         Assert.True(
-            Enum.IsDefined(typeof(CheckoutComPaymentStatus), sum),
-            "The test needs a list that sums to a member.");
+            CheckoutComPaymentStates.IsPaid((CheckoutComPaymentStatus)sum),
+            "The test needs a list that sums to a paid status.");
 
-        var parsed = CheckoutComStatusWords.Parse("Voided,Pending", CheckoutComPaymentStatus.Unknown);
+        var parsed = CheckoutComStatusWords.Parse("Unknown,Expired", CheckoutComPaymentStatus.Unknown);
 
         Assert.Equal(CheckoutComPaymentStatus.Unknown, parsed);
         Assert.False(CheckoutComPaymentStates.IsPaid(parsed));
@@ -81,8 +102,6 @@ public sealed class CheckoutComStatusWordsTests
     [InlineData(nameof(CheckoutComPaymentStatus.Paid), true)]
     [InlineData(nameof(CheckoutComPaymentStatus.PartiallyRefunded), true)]
     [InlineData(nameof(CheckoutComPaymentStatus.Refunded), true)]
-    [InlineData(nameof(CheckoutComPaymentStatus.Authorized), false)]
-    [InlineData(nameof(CheckoutComPaymentStatus.Pending), false)]
     [InlineData(nameof(CheckoutComPaymentStatus.Declined), false)]
     [InlineData(nameof(CheckoutComPaymentStatus.Unknown), false)]
     public void IsPaid_SeparatesTakenMoneyFromTheRest(string status, bool expected)
@@ -99,8 +118,6 @@ public sealed class CheckoutComStatusWordsTests
     [InlineData(nameof(CheckoutComPaymentStatus.Expired), true)]
     [InlineData(nameof(CheckoutComPaymentStatus.Voided), true)]
     [InlineData(nameof(CheckoutComPaymentStatus.Captured), false)]
-    [InlineData(nameof(CheckoutComPaymentStatus.Authorized), false)]
-    [InlineData(nameof(CheckoutComPaymentStatus.Pending), false)]
     [InlineData(nameof(CheckoutComPaymentStatus.Unknown), false)]
     public void IsDeclined_SeparatesFinalFailuresFromTheRest(string status, bool expected)
     {

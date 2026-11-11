@@ -1,8 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
 
 /// <summary>
-/// How a call to Checkout.com failed. The gateway decides by the kind, never by the text of a message. Values
-/// start at 1.
+/// How a call to Checkout.com failed. The gateway decides by the kind, never by the text of a message. Values start at
+/// 1; 0 is not a kind.
 /// </summary>
 internal enum CheckoutComFailureKind
 {

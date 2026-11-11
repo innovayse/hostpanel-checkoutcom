@@ -48,8 +48,8 @@ internal static class CheckoutComBodies
 
     /// <summary>
     /// Builds the create-page body: one hosted payments page, with the payer returned to the host's URL whatever the
-    /// outcome (the host reads the outcome from the status, not from the URL). The amount is the host's whole number
-    /// of minor units.
+    /// outcome (the host reads the outcome from the status, not from the URL). The amount is the host's whole number of
+    /// minor units, sent as it is and never rounded.
     /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>

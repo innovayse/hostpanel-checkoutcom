@@ -29,8 +29,8 @@ public sealed class CheckoutComExactIntegerConverterTests
     }
 
     /// <summary>
-    /// A fraction, an exponent, a value too big for a long, a string, a boolean, an object, an array and null
-    /// read as unknown.
+    /// A fraction, an exponent, a value too big for a long, a string, a boolean, an object, an array and null read as
+    /// unknown, never as a number.
     /// </summary>
     /// <param name="token">The token.</param>
     [Theory]

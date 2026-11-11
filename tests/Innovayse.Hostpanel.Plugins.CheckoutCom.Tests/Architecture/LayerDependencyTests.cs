@@ -4,10 +4,10 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Architecture;
 
 /// <summary>
-/// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its
-/// own ports, and only Infrastructure knows the outside world. The one exception is the entry point, which
-/// composes the layers. The check reads the signatures and local variables of every member through reflection,
-/// private ones included.
+/// Pins the layer rules of the plugin: Domain depends on nothing of ours, Application depends on Domain and its own
+/// ports, and only Infrastructure knows the outside world. The one exception is the entry point, which composes the
+/// layers and reaches Infrastructure for the client and the settings reader only. The check reads the signatures and
+/// local variables of every member through reflection, private ones included.
 /// </summary>
 public sealed class LayerDependencyTests
 {
@@ -56,6 +56,25 @@ public sealed class LayerDependencyTests
         var types = TypesIn("Application").Where(t => Outermost(t) != typeof(CheckoutComPaymentGateway));
 
         var offences = Offences(types, Root + ".Infrastructure");
+
+        Assert.Empty(offences);
+    }
+
+    /// <summary>
+    /// The entry point composes the layers with the HTTP client and the settings reader only: the wire shapes, the
+    /// failures and the converters of Infrastructure stay behind the port, so the logic that reads an answer lives in
+    /// Application classes that Infrastructure does not touch.
+    /// </summary>
+    [Fact]
+    public void EntryPoint_ReachesInfrastructureOnlyForTheClientAndTheSettings()
+    {
+        var types = TypesIn("Application").Where(t => Outermost(t) == typeof(CheckoutComPaymentGateway));
+
+        var offences = Offences(
+            types,
+            Root + ".Infrastructure.Dtos",
+            Root + ".Infrastructure.Exceptions",
+            Root + ".Infrastructure.Serialization");
 
         Assert.Empty(offences);
     }
@@ -158,7 +177,7 @@ public sealed class LayerDependencyTests
 
     /// <summary>
     /// Collects the types a type mentions: base type, interfaces, fields, properties, method and constructor
-    /// signatures and locals.
+    /// signatures, and the types of the local variables.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <returns>The mentioned types, generic arguments and element types unwrapped.</returns>

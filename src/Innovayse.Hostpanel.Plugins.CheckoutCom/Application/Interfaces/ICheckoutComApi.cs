@@ -4,8 +4,8 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 
 /// <summary>
-/// The calls this plugin makes to Checkout.com. The application layer depends on this port, never on the HTTP
-/// client behind it.
+/// The calls this plugin makes to Checkout.com. The application layer depends on this port, never on the HTTP client
+/// that implements it, so the layer can be tested without a network.
 /// </summary>
 internal interface ICheckoutComApi
 {
@@ -26,8 +26,8 @@ internal interface ICheckoutComApi
     /// <summary>Reads a hosted payments page.</summary>
     /// <param name="pageId">The page id.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The page.</returns>
-    Task<CheckoutComPaymentPage> GetPaymentPageAsync(string pageId, CancellationToken ct);
+    /// <returns>The page, or <see langword="null"/> when Checkout.com does not know a page with that id.</returns>
+    Task<CheckoutComPaymentPage?> GetPaymentPageAsync(string pageId, CancellationToken ct);
 
     /// <summary>Reads a payment.</summary>
     /// <param name="paymentId">The payment id.</param>
@@ -45,8 +45,8 @@ internal interface ICheckoutComApi
     /// <param name="paymentId">The payment id.</param>
     /// <param name="amountMinor">The amount to refund, in minor units.</param>
     /// <param name="requestId">
-    /// The id of this refund: sent as the idempotency key, so the same id returns the first answer instead of
-    /// refunding again, and stored as the refund's reference, so a later look can find the refund.
+    /// The id of this refund: sent as the idempotency key, so the same id returns the first answer instead of refunding
+    /// again, and stored as the refund's reference, so a later look can find the refund.
     /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The refund.</returns>

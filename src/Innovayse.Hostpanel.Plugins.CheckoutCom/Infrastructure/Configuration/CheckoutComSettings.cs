@@ -4,9 +4,9 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
 
 /// <summary>
-/// Reads and checks the saved settings of the plugin. Every read goes through the one delegate the host's
-/// configuration answers, trims the value, and turns a missing or malformed setting into a message that names the
-/// setting and never repeats its value.
+/// Reads and checks the saved settings of the plugin. Every read goes through the one delegate the host's configuration
+/// answers, trims the value, and turns a missing or malformed setting into a message that names the setting and never
+/// repeats the value it holds.
 /// </summary>
 internal sealed class CheckoutComSettings
 {
@@ -14,12 +14,6 @@ internal sealed class CheckoutComSettings
     /// The currency used until an administrator picks another, so a fresh install charges nothing odd.
     /// </summary>
     private const string DefaultCurrency = "EUR";
-
-    /// <summary>The <c>mode</c> setting value that selects the sandbox.</summary>
-    private const string SandboxModeName = "sandbox";
-
-    /// <summary>The <c>mode</c> setting value that selects the production environment.</summary>
-    private const string ProductionModeName = "production";
 
     /// <summary>Answers the raw value of a setting key, or <see langword="null"/> when it is not stored.</summary>
     private readonly Func<string, string?> _read;
@@ -31,24 +25,6 @@ internal sealed class CheckoutComSettings
     public CheckoutComSettings(Func<string, string?> read)
     {
         _read = read;
-    }
-
-    /// <summary>Gets the name of a mode as the <c>mode</c> setting writes it.</summary>
-    /// <param name="mode">The mode.</param>
-    /// <returns>The name.</returns>
-    public static string ModeName(CheckoutComMode mode)
-    {
-        return mode == CheckoutComMode.Sandbox ? SandboxModeName : ProductionModeName;
-    }
-
-    /// <summary>Gets the setting key that holds the secret key of a mode.</summary>
-    /// <param name="mode">The mode.</param>
-    /// <returns>The setting key.</returns>
-    public static string SecretKeySetting(CheckoutComMode mode)
-    {
-        return mode == CheckoutComMode.Sandbox
-            ? CheckoutComConfigKeys.SandboxSecretKey
-            : CheckoutComConfigKeys.ProductionSecretKey;
     }
 
     /// <summary>
@@ -66,9 +42,11 @@ internal sealed class CheckoutComSettings
 
         return raw.ToLowerInvariant() switch
         {
-            SandboxModeName => CheckoutComMode.Sandbox,
-            ProductionModeName => CheckoutComMode.Production,
-            _ => throw Invalid(CheckoutComConfigKeys.Mode, $"must be '{SandboxModeName}' or '{ProductionModeName}'"),
+            CheckoutComModes.SandboxName => CheckoutComMode.Sandbox,
+            CheckoutComModes.ProductionName => CheckoutComMode.Production,
+            _ => throw Invalid(
+                CheckoutComConfigKeys.Mode,
+                $"must be '{CheckoutComModes.SandboxName}' or '{CheckoutComModes.ProductionName}'"),
         };
     }
 
@@ -100,8 +78,8 @@ internal sealed class CheckoutComSettings
     }
 
     /// <summary>
-    /// Reads the secret key of a mode and checks that it belongs to that mode. A key of the wrong mode is refused
-    /// here, before any call; the message names the setting and never the key.
+    /// Reads the secret key of a mode and checks that it belongs to that mode. A key of the wrong mode is refused here,
+    /// before any call; the message names the setting and never the key.
     /// </summary>
     /// <param name="mode">The mode whose key is wanted.</param>
     /// <returns>The trimmed key.</returns>
@@ -131,9 +109,7 @@ internal sealed class CheckoutComSettings
     /// </exception>
     public Uri BaseAddress(CheckoutComMode mode)
     {
-        var setting = mode == CheckoutComMode.Sandbox
-            ? CheckoutComConfigKeys.SandboxAccountPrefix
-            : CheckoutComConfigKeys.ProductionAccountPrefix;
+        var setting = AccountPrefixSetting(mode);
         var prefix = Optional(setting);
         if (prefix is not null && !CheckoutComHosts.IsValidAccountPrefix(prefix))
         {
@@ -166,6 +142,34 @@ internal sealed class CheckoutComSettings
         }
 
         return new CheckoutComPageSettings(country.ToUpperInvariant(), channel);
+    }
+
+    /// <summary>Gets the setting key that holds the secret key of a mode.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The setting key.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
+    private static string SecretKeySetting(CheckoutComMode mode)
+    {
+        return mode switch
+        {
+            CheckoutComMode.Sandbox => CheckoutComConfigKeys.SandboxSecretKey,
+            CheckoutComMode.Production => CheckoutComConfigKeys.ProductionSecretKey,
+            _ => throw CheckoutComModes.Undefined(mode),
+        };
+    }
+
+    /// <summary>Gets the setting key that holds the account prefix of a mode.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The setting key.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
+    private static string AccountPrefixSetting(CheckoutComMode mode)
+    {
+        return mode switch
+        {
+            CheckoutComMode.Sandbox => CheckoutComConfigKeys.SandboxAccountPrefix,
+            CheckoutComMode.Production => CheckoutComConfigKeys.ProductionAccountPrefix,
+            _ => throw CheckoutComModes.Undefined(mode),
+        };
     }
 
     /// <summary>Builds the error for a setting that is missing.</summary>

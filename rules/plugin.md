@@ -17,7 +17,7 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
   Application/                 the entry point (<Name>PaymentGateway) and the behaviour it orchestrates
     Interfaces/                ports: the calls the plugin makes to the vendor, as I<Name>Api
   Infrastructure/              everything that touches the outside world
-    Configuration/             setting keys and client options
+    Configuration/             setting keys and the settings reader
     Dtos/                      the vendor's JSON shapes, mapped to Domain types before they leave
     Exceptions/                typed vendor failures
     Serialization/             JSON converters that read the vendor's numbers exactly
@@ -26,8 +26,11 @@ tests/Innovayse.Hostpanel.Plugins.<Name>.Tests/   mirrors src/, plus Architectur
 
 Dependencies point inward only: Infrastructure may use Application and Domain, Application may
 use Domain, Domain uses nothing of ours. The entry point is the one Application class allowed
-to build the Infrastructure client, because the host creates the plugin and the plugin has to
-compose itself. `Architecture/LayerDependencyTests` enforces this.
+to reach Infrastructure, and only for the settings reader and to build the client, because the
+host creates the plugin and the plugin has to compose itself. The port answers what Application
+understands (a page Checkout.com does not know is a null, not an Infrastructure exception), so
+the behaviour around it lives in Application classes and the entry point only composes them.
+`Architecture/LayerDependencyTests` enforces this.
 
 ## The manifest (`plugin.json`)
 

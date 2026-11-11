@@ -6,9 +6,9 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 
 /// <summary>
-/// Refunds the payment made on a hosted payments page, safe to repeat. It sends nothing unless the page and the
-/// payment are the ones asked for, the payment was paid, and the total refunded can be read; a retry is answered from
-/// the refund already made, and a retry that cannot be told from a new refund is refused.
+/// Refunds the payment made on a hosted payments page, safe to repeat. It sends nothing unless the page and the payment
+/// are the ones asked for, the payment was paid, and the total refunded can be read; a retry is answered from the
+/// refund already made, and a retry that cannot be told from a new refund is refused.
 /// </summary>
 internal sealed class CheckoutComRefunds
 {
@@ -61,8 +61,8 @@ internal sealed class CheckoutComRefunds
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The id of the refund action; the same one on a repeat under the same request id.</returns>
     /// <exception cref="CheckoutComRefusalException">
-    /// The answer is for another page or payment, the payment is not paid, the total refunded cannot be read, a retry
-    /// cannot be told from a new refund, or the refund came back without an id.
+    /// The page is unknown, the answer is for another page or payment, the payment is not paid, the total refunded
+    /// cannot be read, a retry cannot be told from a new refund, or the refund came back without an id.
     /// </exception>
     public async Task<string> RefundAsync(
         string gatewayOrderId,
@@ -117,14 +117,19 @@ internal sealed class CheckoutComRefunds
     }
 
     /// <summary>Finds the payment made on a page that is to be refunded.</summary>
-    /// <param name="page">The page as Checkout.com reports it.</param>
+    /// <param name="page">The page as Checkout.com reports it, or null when Checkout.com does not know it.</param>
     /// <param name="requestedId">The page id the host asked about.</param>
     /// <returns>The id of the payment made on the page.</returns>
     /// <exception cref="CheckoutComRefusalException">
-    /// The answer is for another page, or no payment was made on it.
+    /// The page is unknown, the answer is for another page, or no payment was made on it.
     /// </exception>
-    private static string SettledPaymentId(CheckoutComPaymentPage page, string requestedId)
+    private static string SettledPaymentId(CheckoutComPaymentPage? page, string requestedId)
     {
+        if (page is null)
+        {
+            throw Refuse(CheckoutComRefusalKind.NoPaymentOnPage, NoPayment);
+        }
+
         if (!page.IsFor(requestedId))
         {
             throw Refuse(CheckoutComRefusalKind.AnswerForAnotherResource, NotThePage);
@@ -178,8 +183,8 @@ internal sealed class CheckoutComRefunds
             return earlier.Id;
         }
 
-        // Failing closed: the total says this refund, or one of the same size, was made, and refunding again could
-        // pay the payer twice. The difference cannot overflow: both numbers are at least zero.
+        // Failing closed: the total says this refund, or one of the same size, was made, and refunding again could pay
+        // the payer twice. The difference cannot overflow: both numbers are at least zero.
         if (payment.RefundedMinor.Value - alreadyRefundedMinor >= amountMinor)
         {
             throw Refuse(CheckoutComRefusalKind.RetryAmbiguous, RetryAmbiguous);

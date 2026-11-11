@@ -82,7 +82,7 @@ internal static class CheckoutComSamples
     /// <param name="status">The payment status word.</param>
     /// <param name="amountJson">
     /// The amount as a raw JSON token, so a test can send a fraction, a string or nothing; <see langword="null"/>
-    /// leaves it out.
+    /// leaves the amount out of the answer.
     /// </param>
     /// <param name="currency">The currency code; <see langword="null"/> leaves it out.</param>
     /// <param name="refundedJson">
@@ -148,8 +148,8 @@ internal static class CheckoutComSamples
     }
 
     /// <summary>
-    /// Builds an error body whose request id and error codes carry a marker, so a test can prove only the error type
-    /// is ever reported.
+    /// Builds an error body whose request id and error codes carry a marker, so a test can prove that nothing but the
+    /// error type is ever reported.
     /// </summary>
     /// <param name="errorType">The error type.</param>
     /// <returns>The JSON body.</returns>

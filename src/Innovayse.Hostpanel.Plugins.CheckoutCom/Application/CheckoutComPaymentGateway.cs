@@ -1,5 +1,4 @@
 using Hostpanel.Sdk.Base;
-using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
@@ -7,7 +6,6 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -18,8 +16,8 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 /// page; the plugin reads its state when the host asks for the status and refunds the payment on request. It has no
 /// webhook: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of
 /// <see cref="GetStatusAsync"/>, which always reads Checkout.com's own state. It does not implement
-/// <see cref="IPaymentCancelPlugin"/>: a hosted payments page that nobody pays lapses on Checkout.com's side without
-/// a call. Configured from the admin Integrations page through the <c>integration:checkoutcom:*</c> settings.
+/// <see cref="IPaymentCancelPlugin"/>: a hosted payments page that nobody pays lapses on Checkout.com's side without a
+/// call. Configured from the admin Integrations page through the <c>integration:checkoutcom:*</c> settings.
 /// </summary>
 public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlugin
 {
@@ -28,8 +26,8 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
 
     /// <summary>
     /// What <see cref="CurrencyCode"/> answers while the currency setting names a currency the plugin does not charge
-    /// in. It matches no currency of an invoice, so the host does not offer the gateway, and a payment is refused
-    /// with a message that names the setting.
+    /// in. The property cannot answer nothing, so this is a placeholder only: <see cref="AcceptsCurrency"/> answers
+    /// false for every currency in that state, whatever the placeholder is.
     /// </summary>
     private const string NoCurrency = "";
 
@@ -81,9 +79,20 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <inheritdoc/>
     /// <remarks>
     /// Never throws, so the host can list gateways whatever is saved: a currency setting the plugin cannot charge in
-    /// answers an empty code that matches no invoice, and <see cref="CreatePaymentAsync"/> refuses it.
+    /// answers a placeholder, <see cref="AcceptsCurrency"/> refuses every currency, and
+    /// <see cref="CreatePaymentAsync"/> refuses the payment with a message that names the setting.
     /// </remarks>
-    public string CurrencyCode => CheckoutComCurrencies.FromAlpha(_settings.CurrencyAlpha())?.Numeric ?? NoCurrency;
+    public string CurrencyCode => ConfiguredCurrency()?.Numeric ?? NoCurrency;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Only the one currency the setting names is accepted. While the setting names a currency the plugin does not
+    /// charge in, no currency is accepted, so the host does not offer the gateway for any invoice. Never throws.
+    /// </remarks>
+    public bool AcceptsCurrency(string currencyNumeric)
+    {
+        return ConfiguredCurrency() is { } currency && currency.Numeric == currencyNumeric;
+    }
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not above zero.</exception>
@@ -138,30 +147,16 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
-        var client = CreateClient();
-
-        CheckoutComPaymentPage page;
-        try
-        {
-            page = await client.GetPaymentPageAsync(gatewayOrderId, ct);
-        }
-        catch (CheckoutComApiException ex) when (ex.Kind == CheckoutComFailureKind.NotFound)
-        {
-            await ThrowWhenInTheOtherModeAsync(gatewayOrderId, ct);
-
-            // The page is unknown to Checkout.com: treated as declined, like a page that never completed.
-            var raw = nameof(CheckoutComFailureKind.NotFound);
-            return new GatewayPaymentStatus(GatewayPaymentState.Declined, null, raw);
-        }
-
-        return await new CheckoutComStatusReader(client, _logger).ReadAsync(page, gatewayOrderId, ct);
+        var mode = _settings.Mode();
+        var modeCheck = new CheckoutComModeCheck(mode, () => CreateOtherModeClient(mode));
+        return await new CheckoutComStatusReader(CreateClient(mode), modeCheck, _logger).ReadAsync(gatewayOrderId, ct);
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Refused: a refund without a host refund id cannot be repeated safely. The host calls
-    /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/>. The returned task is faulted with a
-    /// <see cref="NotSupportedException"/>.
+    /// Refused: a refund without a host refund id cannot be repeated safely, so the returned task is faulted with a
+    /// <see cref="NotSupportedException"/>. The host calls
+    /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
     /// </remarks>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
@@ -175,7 +170,7 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// the refund. A retry first looks the reference up among the actions of the payment and answers the id of the
     /// refund found, so it never refunds twice even after Checkout.com has forgotten the key. When the total refunded
     /// already covers this refund and no action carries the reference, the retry cannot be told from a new refund and
-    /// nothing is sent.
+    /// nothing is sent to Checkout.com.
     /// </remarks>
     /// <exception cref="CheckoutComRefusalException">
     /// The refund is refused, see <see cref="CheckoutComRefunds"/>.
@@ -197,43 +192,24 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
             ct);
     }
 
-    /// <summary>
-    /// Called when Checkout.com does not know a page under the key of the current mode. If the key of the other mode
-    /// is saved and Checkout.com knows the page under it, the page was made in the other mode, which is a setup mistake
-    /// the administrator must see, not a payment that never completed. Only a missing page under the other key counts
-    /// as "not there"; any other answer (a refused key, a rate limit, an outage, a timeout) is raised, since the
-    /// question was not answered.
-    /// </summary>
-    /// <param name="pageId">The payment page id.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>A task that completes when the check is done.</returns>
-    /// <exception cref="CheckoutComRefusalException">The page exists under the other mode's key.</exception>
-    /// <exception cref="CheckoutComApiException">
-    /// Checkout.com refused the look under the other key for a reason other than a missing page, or could
-    /// not be reached.
-    /// </exception>
-    private async Task ThrowWhenInTheOtherModeAsync(string pageId, CancellationToken ct)
+    /// <summary>Gets the currency the setting names, if it is one the plugin charges in.</summary>
+    /// <returns>The currency, or <see langword="null"/> when the setting names any other.</returns>
+    private CheckoutComCurrency? ConfiguredCurrency()
     {
-        var mode = _settings.Mode();
-        var other = mode == CheckoutComMode.Sandbox ? CheckoutComMode.Production : CheckoutComMode.Sandbox;
-        if (!_settings.HasUsableSecretKey(other))
-        {
-            return;
-        }
+        return CheckoutComCurrencies.FromAlpha(_settings.CurrencyAlpha());
+    }
 
-        try
-        {
-            await CreateClient(other).GetPaymentPageAsync(pageId, ct);
-        }
-        catch (CheckoutComApiException ex) when (ex.Kind == CheckoutComFailureKind.NotFound)
-        {
-            return;
-        }
-
-        throw new CheckoutComRefusalException(
-            CheckoutComRefusalKind.ModeMismatch,
-            $"Checkout.com: the payment page exists in {CheckoutComSettings.ModeName(other)} mode, but the plugin is " +
-            $"set to {CheckoutComSettings.ModeName(mode)} mode. Set the 'mode' setting to match the payment.");
+    /// <summary>Gets the low-level client for the key of the other mode, when it can be built.</summary>
+    /// <param name="mode">The mode the plugin is set to.</param>
+    /// <returns>
+    /// A configured <see cref="ICheckoutComApi"/>, or <see langword="null"/> when no key of the other mode is saved
+    /// that has the shape of that mode's key.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">The account prefix of the other mode is not valid.</exception>
+    private ICheckoutComApi? CreateOtherModeClient(CheckoutComMode mode)
+    {
+        var other = CheckoutComModes.Other(mode);
+        return _settings.HasUsableSecretKey(other) ? CreateClient(other) : null;
     }
 
     /// <summary>Gets the low-level client for the plugin's current mode.</summary>
@@ -245,9 +221,9 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     }
 
     /// <summary>
-    /// Gets the low-level client for the key of one mode. It holds no state beyond the key and the host, so it is
-    /// built per call and a changed setting takes effect at once. This is the only place a client is built, and a key
-    /// of the wrong mode is refused here, before any call.
+    /// Gets the low-level client for the key of one mode. It holds no state beyond the key and the host, so it is built
+    /// per call and a changed setting takes effect at once. This is the only place a client is built, and a key of the
+    /// wrong mode is refused here, before any call.
     /// </summary>
     /// <param name="mode">The mode whose key authorises the calls.</param>
     /// <returns>A configured <see cref="ICheckoutComApi"/>.</returns>

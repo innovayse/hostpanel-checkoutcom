@@ -9,8 +9,8 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Application;
 
 /// <summary>
-/// Refunding a payment: safe to repeat, fail closed when a repeat cannot be told from a new refund, and never
-/// reported as done when it did not happen.
+/// Refunding a payment: safe to repeat, fail closed when a repeat cannot be told from a new refund, and never reported
+/// as done when it did not happen.
 /// </summary>
 public sealed class CheckoutComRefundTests
 {
@@ -299,6 +299,22 @@ public sealed class CheckoutComRefundTests
         var harness = new GatewayHarness();
         var page = CheckoutComSamples.Page(pageStatus, paymentId);
         harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, page);
+
+        var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
+            () => harness.Gateway.RefundAsync(Instruction(), default));
+
+        Assert.Equal(CheckoutComRefusalKind.NoPaymentOnPage, ex.Kind);
+        Assert.Empty(Posts(harness));
+        Assert.Single(harness.Handler.Requests);
+    }
+
+    /// <summary>A page Checkout.com does not know holds no payment, so it is refused and nothing is sent.</summary>
+    [Fact]
+    public async Task Refund_OfAPageCheckoutDoesNotKnow_ThrowsAndSendsNothing()
+    {
+        var harness = new GatewayHarness();
+        var missing = CheckoutComSamples.Error("resource_not_found");
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, missing);
 
         var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
             () => harness.Gateway.RefundAsync(Instruction(), default));

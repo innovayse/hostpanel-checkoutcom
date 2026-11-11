@@ -3,8 +3,8 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 
 /// <summary>
-/// A logger that keeps every line, so a test can assert that a warning was written, what it said, and that a secret
-/// was not in it.
+/// A logger that keeps every line, so a test can assert that a warning was written, what it said, and that a secret was
+/// never written to a line.
 /// </summary>
 /// <typeparam name="T">The category the logger is for.</typeparam>
 internal sealed class CapturingLogger<T> : ILogger<T>

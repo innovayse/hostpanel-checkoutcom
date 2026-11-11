@@ -10,11 +10,11 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 internal static class CheckoutComPaymentStatusMapper
 {
     /// <summary>
-    /// Maps a payment. A payment is paid only when Checkout.com says it took the money and the answer checks out: it
-    /// is the payment that was asked for, in a currency this plugin knows, with a positive amount that reads as a
-    /// whole number of minor units. Otherwise it is pending, which credits nothing, so a half-readable answer never
-    /// pays an invoice. A declined, cancelled, expired or voided payment is declined, and everything Checkout.com has
-    /// not finished or a status this plugin does not know is pending.
+    /// Maps a payment. A payment is paid only when Checkout.com says it took the money and the answer checks out: it is
+    /// the payment that was asked for, in a currency this plugin knows, with a positive amount that reads as a whole
+    /// number of minor units. Otherwise it is pending, which credits nothing, so a half-readable answer never pays an
+    /// invoice. A declined, cancelled, expired or voided payment is declined, and everything Checkout.com has not
+    /// finished or a status this plugin does not know is pending.
     /// </summary>
     /// <param name="payment">The payment as Checkout.com reports it.</param>
     /// <param name="requestedPaymentId">The payment id that was asked about.</param>

@@ -201,28 +201,32 @@
       "label": "setting.sandboxAccountPrefix",
       "type": "text",
       "required": false,
-      "description": "setting.sandboxAccountPrefix.help"
+      "description": "setting.sandboxAccountPrefix.help",
+      "placeholder": "a1b2c3d4"
     },
     {
       "key": "production_account_prefix",
       "label": "setting.productionAccountPrefix",
       "type": "text",
       "required": false,
-      "description": "setting.productionAccountPrefix.help"
+      "description": "setting.productionAccountPrefix.help",
+      "placeholder": "e5f6a7b8"
     },
     {
       "key": "processing_channel_id",
       "label": "setting.processingChannelId",
       "type": "text",
       "required": false,
-      "description": "setting.processingChannelId.help"
+      "description": "setting.processingChannelId.help",
+      "placeholder": "pc_example123"
     },
     {
       "key": "billing_country",
       "label": "setting.billingCountry",
       "type": "text",
       "required": true,
-      "description": "setting.billingCountry.help"
+      "description": "setting.billingCountry.help",
+      "placeholder": "GB"
     }
   ],
   "locales": {
@@ -238,7 +242,7 @@
       "setting.processingChannelId": "Processing channel ID",
       "setting.processingChannelId.help": "Optional. The processing channel, an ID starting with pc_ and made of lower case letters and digits, that payments are made through. Needed when the account has more than one channel.",
       "setting.billingCountry": "Billing country",
-      "setting.billingCountry.help": "A two letter country code, for example GB. Checkout.com asks for a country when a payment page is created, and this one is sent for every payment. Some payment methods only work with a certain country, so pick the country of most of your clients.",
+      "setting.billingCountry.help": "A two letter country code, for example GB. Checkout.com asks for a country when a payment page is created. This one is sent as the billing country of every payer, whatever country the payer is really in. Some payment methods only work with a certain country, so pick the country of most of your clients.",
       "setting.sandboxAccountPrefix": "Sandbox account prefix",
       "setting.sandboxAccountPrefix.help": "Optional. The first eight characters of the sandbox client ID, without the cli_ prefix, in lower case. Checkout.com gives each account its own API address, https://{prefix}.api.sandbox.checkout.com. Leave empty to use the shared sandbox address.",
       "setting.productionAccountPrefix": "Production account prefix",
@@ -256,7 +260,7 @@
       "setting.processingChannelId": "ID канала обработки",
       "setting.processingChannelId.help": "Необязательно. Канал обработки, ID с префиксом pc_ из строчных букв и цифр, через который проходят платежи. Нужен, если в аккаунте больше одного канала.",
       "setting.billingCountry": "Страна плательщика",
-      "setting.billingCountry.help": "Двухбуквенный код страны, например GB. Checkout.com запрашивает страну при создании платёжной страницы, и эта страна передаётся для каждого платежа. Некоторые способы оплаты работают только с определённой страной, поэтому выберите страну большинства клиентов.",
+      "setting.billingCountry.help": "Двухбуквенный код страны, например GB. Checkout.com запрашивает страну при создании платёжной страницы. Эта страна передаётся как страна плательщика для каждого плательщика, в какой бы стране он ни находился. Некоторые способы оплаты работают только с определённой страной, поэтому выберите страну большинства клиентов.",
       "setting.sandboxAccountPrefix": "Префикс тестового аккаунта",
       "setting.sandboxAccountPrefix.help": "Необязательно. Первые восемь символов тестового client ID без префикса cli_, строчными буквами. Checkout.com выдаёт каждому аккаунту свой адрес API, https://{prefix}.api.sandbox.checkout.com. Оставьте пустым, чтобы использовать общий тестовый адрес.",
       "setting.productionAccountPrefix": "Префикс боевого аккаунта",
@@ -274,7 +278,7 @@
       "setting.processingChannelId": "Մշակման ալիքի ID",
       "setting.processingChannelId.help": "Կամընտիր։ Մշակման ալիքը՝ pc_-ով սկսվող, փոքրատառ տառերից և թվերից բաղկացած ID, որով կատարվում են վճարումները։ Պետք է, երբ հաշվում մեկից ավելի ալիք կա։",
       "setting.billingCountry": "Վճարողի երկիր",
-      "setting.billingCountry.help": "Երկտառ երկրի կոդ, օրինակ՝ GB։ Checkout.com-ը վճարման էջ ստեղծելիս երկիր է պահանջում, և այս երկիրը ուղարկվում է յուրաքանչյուր վճարման համար։ Որոշ վճարման եղանակներ աշխատում են միայն որոշակի երկրի հետ, ուստի ընտրեք ձեր հաճախորդների մեծ մասի երկիրը։",
+      "setting.billingCountry.help": "Երկտառ երկրի կոդ, օրինակ՝ GB։ Checkout.com-ը վճարման էջ ստեղծելիս երկիր է պահանջում։ Այս երկիրը ուղարկվում է որպես յուրաքանչյուր վճարողի երկիր՝ անկախ այն բանից, թե վճարողն իրականում որ երկրում է։ Որոշ վճարման եղանակներ աշխատում են միայն որոշակի երկրի հետ, ուստի ընտրեք ձեր հաճախորդների մեծ մասի երկիրը։",
       "setting.sandboxAccountPrefix": "Փորձնական հաշվի նախածանց",
       "setting.sandboxAccountPrefix.help": "Կամընտիր։ Փորձնական client ID-ի առաջին ութ նիշը՝ առանց cli_ նախածանցի, փոքրատառ։ Checkout.com-ը յուրաքանչյուր հաշվի տալիս է իր API հասցեն՝ https://{prefix}.api.sandbox.checkout.com։ Թողեք դատարկ՝ ընդհանուր փորձնական հասցեն օգտագործելու համար։",
       "setting.productionAccountPrefix": "Իրական հաշվի նախածանց",

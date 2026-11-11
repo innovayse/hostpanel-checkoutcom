@@ -84,8 +84,7 @@ public sealed class CheckoutComCreatePaymentTests
     public async Task Create_AlwaysSendsTheBillingCountry()
     {
         var harness = new GatewayHarness(
-            new Dictionary<string,
-            string?> { [CheckoutComConfigKeys.BillingCountry] = "gb" });
+            new Dictionary<string, string?> { [CheckoutComConfigKeys.BillingCountry] = "gb" });
 
         await StartAsync(harness, CheckoutComSamples.PageCreated());
 
@@ -189,8 +188,7 @@ public sealed class CheckoutComCreatePaymentTests
     public async Task Create_InProductionMode_UsesTheProductionKeyAndHost()
     {
         var harness = new GatewayHarness(
-            new Dictionary<string,
-            string?> { [CheckoutComConfigKeys.Mode] = "production" });
+            new Dictionary<string, string?> { [CheckoutComConfigKeys.Mode] = "production" });
 
         await StartAsync(harness, CheckoutComSamples.PageCreated(redirect: "https://pay.checkout.com/page/hpp_1"));
 

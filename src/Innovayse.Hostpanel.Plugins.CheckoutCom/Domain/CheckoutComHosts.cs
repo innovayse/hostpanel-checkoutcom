@@ -22,8 +22,7 @@ internal static class CheckoutComHosts
     /// </summary>
     /// <param name="prefix">The prefix as saved.</param>
     /// <returns>
-    /// <see langword="true"/> for 1 to 32 lower case ASCII letters or digits, which cannot change the host it
-    /// is joined to.
+    /// <see langword="true"/> for 1 to 32 lower case ASCII letters or digits, which cannot change the host.
     /// </returns>
     public static bool IsValidAccountPrefix(string prefix)
     {
@@ -45,7 +44,7 @@ internal static class CheckoutComHosts
         {
             CheckoutComMode.Sandbox => SandboxApiHost,
             CheckoutComMode.Production => ProductionApiHost,
-            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown Checkout.com mode."),
+            _ => throw CheckoutComModes.Undefined(mode),
         };
         if (accountPrefix is null)
         {

@@ -208,7 +208,8 @@ public sealed class CheckoutComConfigurationTests
 
     /// <summary>
     /// A currency the plugin does not charge in does not make the code getter throw, so the host can still list
-    /// gateways: the code matches no invoice currency, and a payment is refused with a message naming the setting.
+    /// gateways: no currency is accepted, not even the placeholder code the getter answers, and a payment is refused
+    /// with a message that names the setting.
     /// </summary>
     [Fact]
     public async Task Currency_Unknown_MatchesNoInvoiceAndRefusesThePayment()
@@ -219,6 +220,7 @@ public sealed class CheckoutComConfigurationTests
         Assert.Equal(string.Empty, harness.Gateway.CurrencyCode);
         Assert.False(plugin.AcceptsCurrency("414"));
         Assert.False(plugin.AcceptsCurrency("978"));
+        Assert.False(plugin.AcceptsCurrency(harness.Gateway.CurrencyCode));
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(harness));
         Assert.Contains(CheckoutComConfigKeys.Currency, ex.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);

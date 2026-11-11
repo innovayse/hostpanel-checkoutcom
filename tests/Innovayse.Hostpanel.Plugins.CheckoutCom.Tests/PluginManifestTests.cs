@@ -240,8 +240,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships
-    /// and is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
+    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships and
+    /// is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
     /// </summary>
     [Fact]
     public void Manifest_IconIsAPlainSvgInsideThePackage()

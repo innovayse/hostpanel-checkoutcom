@@ -37,8 +37,8 @@ public sealed class CheckoutComGetStatusTests
     }
 
     /// <summary>
-    /// Asserts that a status is pending and credits nothing, and that exactly one warning was written, which names
-    /// the id it is about and holds no key.
+    /// Asserts that a status is pending and credits nothing, and that exactly one warning was written, which names the
+    /// id it is about and holds no key.
     /// </summary>
     /// <param name="harness">The harness whose logger is read.</param>
     /// <param name="status">The status.</param>
@@ -300,8 +300,7 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_UnknownPage_IsDeclined()
     {
         var harness = new GatewayHarness(
-            new Dictionary<string,
-            string?> { [CheckoutComConfigKeys.ProductionSecretKey] = null });
+            new Dictionary<string, string?> { [CheckoutComConfigKeys.ProductionSecretKey] = null });
         var error = CheckoutComSamples.Error("resource_not_found");
         harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, error);
 

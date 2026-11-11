@@ -10,8 +10,8 @@ using Microsoft.Extensions.Time.Testing;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Infrastructure;
 
 /// <summary>
-/// The HTTP client on its own: how it authorises a call, how it reads an answer, what a failure reveals, and when
-/// it gives up.
+/// The HTTP client on its own: how it authorises a call, how it reads an answer, what a failure reveals, and when it
+/// gives up on a call that does not answer.
 /// </summary>
 public sealed class CheckoutComApiClientTests
 {
@@ -221,6 +221,54 @@ public sealed class CheckoutComApiClientTests
 
         Assert.Equal(longest, exact.ErrorType);
         Assert.Null(tooLong.ErrorType);
+    }
+
+    /// <summary>
+    /// The warning of a refusal whose answer names no error type ends after the status, with no trailing space.
+    /// </summary>
+    [Fact]
+    public async Task Failure_WithoutAnErrorType_WritesAWarningWithoutATrailingSpace()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.BadGateway, "<html></html>");
+        var logger = new CapturingLogger<CheckoutComApiClientTests>();
+
+        await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, logger).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Equal("Checkout.com {Operation} answered HTTP {Status}", warning.Template);
+        Assert.Equal("Checkout.com get payment answered HTTP 502", warning.Message);
+    }
+
+    /// <summary>A page Checkout.com does not know is answered as no page, not raised.</summary>
+    [Fact]
+    public async Task GetPaymentPage_NotFound_AnswersNull()
+    {
+        var handler = new FakeHttpMessageHandler();
+        var missing = CheckoutComSamples.Error();
+        handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, missing);
+
+        var page = await ClientOver(handler, new()).GetPaymentPageAsync(CheckoutComSamples.PageId, default);
+
+        Assert.Null(page);
+    }
+
+    /// <summary>Any other refusal of the page read is raised, never read as a missing page.</summary>
+    [Fact]
+    public async Task GetPaymentPage_OtherRefusal_IsRaised()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PagePath(),
+            HttpStatusCode.Unauthorized,
+            CheckoutComSamples.Error("unauthorized"));
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, new()).GetPaymentPageAsync(CheckoutComSamples.PageId, default));
+
+        Assert.Equal(CheckoutComFailureKind.Refused, ex.Kind);
     }
 
     /// <summary>A missing resource is told apart from every other refusal by its kind.</summary>

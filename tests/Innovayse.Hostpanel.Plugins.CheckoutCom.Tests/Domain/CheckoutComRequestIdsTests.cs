@@ -3,8 +3,8 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Domain;
 
 /// <summary>
-/// The id a refund is sent under: stable for one host refund id, different for every other, and short enough to
-/// be a reference.
+/// The id a refund is sent under: stable for one host refund id, different for every other, and short enough to be used
+/// as the reference stored on a refund.
 /// </summary>
 public sealed class CheckoutComRequestIdsTests
 {

@@ -24,7 +24,7 @@ internal static class CheckoutComApiKeys
         {
             CheckoutComMode.Sandbox => SandboxPrefix,
             CheckoutComMode.Production => ProductionPrefix,
-            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown Checkout.com mode."),
+            _ => throw CheckoutComModes.Undefined(mode),
         };
     }
 
@@ -35,8 +35,8 @@ internal static class CheckoutComApiKeys
     /// <param name="mode">The mode.</param>
     /// <param name="key">The secret key; never written to a log or a message.</param>
     /// <returns>
-    /// <see langword="true"/> when the key starts with the prefix of the mode and has something after it; a
-    /// production key must also not carry the sandbox marker.
+    /// <see langword="true"/> when the key starts with the prefix of the mode and has something after it; a production
+    /// key must also not carry the sandbox marker.
     /// </returns>
     public static bool Matches(CheckoutComMode mode, string key)
     {

@@ -4,9 +4,9 @@ using System.Text;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 
 /// <summary>
-/// Builds the id a refund is sent under. The one text is both the <c>Cko-Idempotency-Key</c> that makes a repeated
-/// call a no-op at Checkout.com and the reference stored on the refund action, which is how a retry finds an earlier
-/// refund after Checkout.com has forgotten the key.
+/// Builds the id a refund is sent under. The one text is both the <c>Cko-Idempotency-Key</c> that makes a repeated call
+/// a no-op at Checkout.com and the reference stored on the refund action, which is how a retry finds an earlier refund
+/// after Checkout.com has forgotten the key.
 /// </summary>
 internal static class CheckoutComRequestIds
 {
