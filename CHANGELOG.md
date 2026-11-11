@@ -20,5 +20,5 @@ The first release; the version in `plugin.json` and the project is 1.0.0, and th
 - Typed settings: mode, sandbox and production secret keys (secrets, trimmed and checked against the mode before any call), currency, and the optional account prefix, processing channel and billing country, with English, Russian and Armenian texts.
 - A page unknown under the key of the mode but known under the key of the other mode is raised as a mode mismatch.
 - No webhook and no external origin: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of the status.
-- A neutral plugin icon, cover and screenshots in `screenshots/`, with their SVG sources in `design/`, shipped in the package. They carry no Checkout.com logo, because the logo is only offered in a media kit behind a request form; see the README.
+- The plugin icon, the cover and the screenshots show the official Checkout.com logo, taken unaltered from the site header of checkout.com (only a role and a title are added to the icon). The cover and screenshots are in `screenshots/`, with their SVG sources in `design/`, shipped in the package.
 - Unit tests over a fake HTTP handler, a layer architecture test, the house rules in `rules/`, `ci.yml` and a signed `release.yml`.

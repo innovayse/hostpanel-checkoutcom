@@ -70,7 +70,7 @@ The cover and three screenshots are in `screenshots/` and ship in the package, e
 
 ## Brand assets
 
-This repository does not contain the Checkout.com logo. Checkout.com offers its logos only in a media kit that its newsroom page, https://www.checkout.com/newsroom ("Download the media kit"), hands out behind a request form; no public brand page with a direct download was found. Rather than draw a lookalike, the plugin icon is a neutral payment card glyph and the cover and screenshots show the name as plain text. When a maintainer has the official logo from the media kit, it replaces `src/Innovayse.Hostpanel.Plugins.CheckoutCom/assets/icon.svg` unaltered (only a role and a title are added), the design sources in `design/` and the images in `screenshots/` are rebuilt with it, and this section names the source. The Checkout.com name belongs to its owner and is used here only to identify the service this plugin connects to; it is not licensed under this repository's license.
+The plugin icon, the cover and the screenshots show the official Checkout.com logo, taken as served from the site header of https://www.checkout.com/ (the inline SVG of the navigation bar, loaded in a headless browser). The icon is the version for light backgrounds, exactly as served, with only a role and a title added; the cover and the hero use the version for dark backgrounds from the same header, scaled only. The Checkout.com name and logo belong to their owner and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
 
 ## Development
 
