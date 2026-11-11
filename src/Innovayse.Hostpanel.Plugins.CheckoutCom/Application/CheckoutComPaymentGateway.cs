@@ -99,7 +99,9 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <exception cref="ArgumentException">The return URL is not an absolute https address.</exception>
     /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
     /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
-    /// <exception cref="CheckoutComRefusalException">Checkout.com named no page of its own.</exception>
+    /// <exception cref="CheckoutComRefusalException">
+    /// Checkout.com named no page, or a redirect address that is not its own.
+    /// </exception>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
@@ -120,19 +122,24 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
 
         var currency = _settings.Currency();
         var settings = _settings.PageSettings();
-        var page = await CreateClient().CreatePaymentPageAsync(instruction, currency, settings, ct);
+        var page = await CreateClient(_settings.Mode()).CreatePaymentPageAsync(instruction, currency, settings, ct);
+
+        if (string.IsNullOrEmpty(page.Id) || string.IsNullOrEmpty(page.RedirectUrl))
+        {
+            throw new CheckoutComRefusalException(
+                CheckoutComRefusalKind.MissingPage,
+                "Checkout.com: the answer names no payment page or no address to send the payer to.");
+        }
 
         // The payer is sent to whatever address Checkout.com names; only a Checkout.com address may reach the host.
-        if (string.IsNullOrEmpty(page.Id)
-            || page.RedirectUrl is not { } redirectUrl
-            || !CheckoutComHosts.IsCheckoutHttpsUrl(redirectUrl))
+        if (!CheckoutComHosts.IsCheckoutHttpsUrl(page.RedirectUrl))
         {
             throw new CheckoutComRefusalException(
                 CheckoutComRefusalKind.ForeignRedirect,
-                "Checkout.com: the answer names no payment page of Checkout.com's own.");
+                "Checkout.com: the answer names an address to send the payer to that is not Checkout.com's own.");
         }
 
-        return new PaymentSession(page.Id, redirectUrl);
+        return new PaymentSession(page.Id, page.RedirectUrl);
     }
 
     /// <inheritdoc/>
@@ -148,8 +155,8 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
         var mode = _settings.Mode();
-        var modeCheck = new CheckoutComModeCheck(mode, () => CreateOtherModeClient(mode));
-        return await new CheckoutComStatusReader(CreateClient(mode), modeCheck, _logger).ReadAsync(gatewayOrderId, ct);
+        var reader = new CheckoutComStatusReader(CreateClient(mode), ModeCheckFor(mode), _logger);
+        return await reader.ReadAsync(gatewayOrderId, ct);
     }
 
     /// <inheritdoc/>
@@ -158,6 +165,7 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <see cref="NotSupportedException"/>. The host calls
     /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
     /// </remarks>
+    /// <exception cref="NotSupportedException">Always, through the returned task.</exception>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
         return Task.FromException<string>(new NotSupportedException(
@@ -172,9 +180,11 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// already covers this refund and no action carries the reference, the retry cannot be told from a new refund and
     /// nothing is sent to Checkout.com.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
     /// <exception cref="CheckoutComRefusalException">
     /// The refund is refused, see <see cref="CheckoutComRefunds"/>.
     /// </exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
     public async Task<string> RefundAsync(RefundInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
@@ -184,7 +194,9 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
 
         // A blank id would protect nothing, so it is refused before any call.
         var requestId = CheckoutComRequestIds.ForRefund(instruction.RefundId);
-        return await new CheckoutComRefunds(CreateClient(), _logger).RefundAsync(
+        var mode = _settings.Mode();
+        var refunds = new CheckoutComRefunds(CreateClient(mode), ModeCheckFor(mode), _logger);
+        return await refunds.RefundAsync(
             instruction.GatewayOrderId,
             instruction.AmountMinor,
             requestId,
@@ -199,25 +211,24 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
         return CheckoutComCurrencies.FromAlpha(_settings.CurrencyAlpha());
     }
 
+    /// <summary>Builds the check that tells a page of the other mode from a page that never existed.</summary>
+    /// <param name="mode">The mode the plugin is set to.</param>
+    /// <returns>The check.</returns>
+    private CheckoutComModeCheck ModeCheckFor(CheckoutComMode mode)
+    {
+        return new CheckoutComModeCheck(mode, () => CreateOtherModeClient(mode));
+    }
+
     /// <summary>Gets the low-level client for the key of the other mode, when it can be built.</summary>
     /// <param name="mode">The mode the plugin is set to.</param>
     /// <returns>
-    /// A configured <see cref="ICheckoutComApi"/>, or <see langword="null"/> when no key of the other mode is saved
-    /// that has the shape of that mode's key.
+    /// A configured <see cref="ICheckoutComApi"/>, or <see langword="null"/> when the other mode has no key saved
+    /// that fits it, or an account prefix that is not valid: then no look in that mode is possible.
     /// </returns>
-    /// <exception cref="InvalidOperationException">The account prefix of the other mode is not valid.</exception>
     private ICheckoutComApi? CreateOtherModeClient(CheckoutComMode mode)
     {
         var other = CheckoutComModes.Other(mode);
-        return _settings.HasUsableSecretKey(other) ? CreateClient(other) : null;
-    }
-
-    /// <summary>Gets the low-level client for the plugin's current mode.</summary>
-    /// <returns>A configured <see cref="ICheckoutComApi"/>.</returns>
-    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
-    private ICheckoutComApi CreateClient()
-    {
-        return CreateClient(_settings.Mode());
+        return _settings.CanBuildClient(other) ? CreateClient(other) : null;
     }
 
     /// <summary>

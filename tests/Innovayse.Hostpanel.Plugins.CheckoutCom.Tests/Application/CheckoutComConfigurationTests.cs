@@ -1,4 +1,5 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
@@ -262,6 +263,23 @@ public sealed class CheckoutComConfigurationTests
 
         await StatusAsync(harness);
 
+        Assert.Equal(GatewayHarness.SandboxHost, Assert.Single(harness.Handler.Requests).Host);
+    }
+
+    /// <summary>
+    /// A page unknown in this mode is declined, not raised, when the other mode's account prefix is not valid: that
+    /// mode cannot be asked, so no look is possible, and nothing is called for it.
+    /// </summary>
+    [Fact]
+    public async Task AccountPrefix_OfTheOtherModeNotValid_MeansNoLookForAnUnknownPage()
+    {
+        var harness = With(CheckoutComConfigKeys.ProductionAccountPrefix, "NOT VALID");
+        var missing = CheckoutComSamples.Error("resource_not_found");
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, missing);
+
+        var status = await StatusAsync(harness);
+
+        Assert.Equal(GatewayPaymentState.Declined, status.State);
         Assert.Equal(GatewayHarness.SandboxHost, Assert.Single(harness.Handler.Requests).Host);
     }
 

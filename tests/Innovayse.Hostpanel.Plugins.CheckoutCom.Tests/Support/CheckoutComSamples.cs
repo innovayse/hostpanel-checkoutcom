@@ -116,6 +116,15 @@ internal static class CheckoutComSamples
         return $"{{ {members} }}";
     }
 
+    /// <summary>Pads a JSON body with trailing white space to an exact length in bytes.</summary>
+    /// <param name="json">The body; ASCII only, so that its length in characters is its length in bytes.</param>
+    /// <param name="length">The length to reach; not shorter than the body.</param>
+    /// <returns>The padded body, which is still the same JSON.</returns>
+    public static string PadTo(string json, int length)
+    {
+        return json + new string(' ', length - json.Length);
+    }
+
     /// <summary>Builds one action of the actions list.</summary>
     /// <param name="id">The action id.</param>
     /// <param name="type">The action type word.</param>

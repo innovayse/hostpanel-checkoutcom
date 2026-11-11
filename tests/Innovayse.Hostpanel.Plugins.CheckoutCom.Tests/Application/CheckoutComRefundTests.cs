@@ -3,6 +3,7 @@ using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 
@@ -308,9 +309,12 @@ public sealed class CheckoutComRefundTests
         Assert.Single(harness.Handler.Requests);
     }
 
-    /// <summary>A page Checkout.com does not know holds no payment, so it is refused and nothing is sent.</summary>
+    /// <summary>
+    /// A page Checkout.com does not know in either mode is refused as an unknown page, not as a page without a
+    /// payment, and nothing is sent.
+    /// </summary>
     [Fact]
-    public async Task Refund_OfAPageCheckoutDoesNotKnow_ThrowsAndSendsNothing()
+    public async Task Refund_OfAPageCheckoutDoesNotKnow_ThrowsPageUnknownAndSendsNothing()
     {
         var harness = new GatewayHarness();
         var missing = CheckoutComSamples.Error("resource_not_found");
@@ -319,8 +323,54 @@ public sealed class CheckoutComRefundTests
         var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
             () => harness.Gateway.RefundAsync(Instruction(), default));
 
-        Assert.Equal(CheckoutComRefusalKind.NoPaymentOnPage, ex.Kind);
+        Assert.Equal(CheckoutComRefusalKind.PageUnknown, ex.Kind);
+        Assert.Contains("not known to Checkout.com", ex.Message, StringComparison.Ordinal);
         Assert.Empty(Posts(harness));
+        Assert.Equal(2, harness.Handler.Requests.Count);
+    }
+
+    /// <summary>
+    /// A page made in the other mode is refused as a mode mismatch, which tells the administrator what to fix, and
+    /// nothing is sent.
+    /// </summary>
+    [Fact]
+    public async Task Refund_OfAPageThatExistsInTheOtherMode_ThrowsAModeMismatchAndSendsNothing()
+    {
+        var harness = new GatewayHarness();
+        var path = CheckoutComSamples.PagePath();
+        var missing = CheckoutComSamples.Error("resource_not_found");
+        harness.Handler.Reply(HttpMethod.Get, path, HttpStatusCode.NotFound, missing, GatewayHarness.SandboxKey);
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            path,
+            HttpStatusCode.OK,
+            CheckoutComSamples.Page("Payment Received"),
+            GatewayHarness.ProductionKey);
+
+        var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
+            () => harness.Gateway.RefundAsync(Instruction(), default));
+
+        Assert.Equal(CheckoutComRefusalKind.ModeMismatch, ex.Kind);
+        Assert.Contains("production mode", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(GatewayHarness.ProductionKey, ex.Message, StringComparison.Ordinal);
+        Assert.Empty(Posts(harness));
+    }
+
+    /// <summary>
+    /// An unknown page with no usable key of the other mode is refused as unknown after one call: no look is possible.
+    /// </summary>
+    [Fact]
+    public async Task Refund_OfAnUnknownPageWithoutAKeyOfTheOtherMode_MakesOneCall()
+    {
+        var harness = new GatewayHarness(
+            new Dictionary<string, string?> { [CheckoutComConfigKeys.ProductionSecretKey] = null });
+        var missing = CheckoutComSamples.Error("resource_not_found");
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, missing);
+
+        var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
+            () => harness.Gateway.RefundAsync(Instruction(), default));
+
+        Assert.Equal(CheckoutComRefusalKind.PageUnknown, ex.Kind);
         Assert.Single(harness.Handler.Requests);
     }
 

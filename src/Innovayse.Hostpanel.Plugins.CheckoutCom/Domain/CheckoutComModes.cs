@@ -11,6 +11,9 @@ internal static class CheckoutComModes
     /// <summary>The <c>mode</c> setting value that selects the production environment.</summary>
     public const string ProductionName = "production";
 
+    /// <summary>Every defined mode, so a name can be looked up without a second list of names.</summary>
+    private static readonly CheckoutComMode[] Defined = [CheckoutComMode.Sandbox, CheckoutComMode.Production];
+
     /// <summary>Gets the name of a mode as the <c>mode</c> setting writes it.</summary>
     /// <param name="mode">The mode.</param>
     /// <returns>The name.</returns>
@@ -23,6 +26,28 @@ internal static class CheckoutComModes
             CheckoutComMode.Production => ProductionName,
             _ => throw Undefined(mode),
         };
+    }
+
+    /// <summary>
+    /// Reads the name of a mode as the <c>mode</c> setting writes it, whatever its case. This is the reverse of
+    /// <see cref="Name"/> and answers from it, so the two can never disagree.
+    /// </summary>
+    /// <param name="name">The name as saved; may be <see langword="null"/>.</param>
+    /// <param name="mode">The mode the name stands for; meaningless when the name is not one.</param>
+    /// <returns><see langword="true"/> when the name is the name of a mode.</returns>
+    public static bool TryParse(string? name, out CheckoutComMode mode)
+    {
+        foreach (var candidate in Defined)
+        {
+            if (string.Equals(name, Name(candidate), StringComparison.OrdinalIgnoreCase))
+            {
+                mode = candidate;
+                return true;
+            }
+        }
+
+        mode = default;
+        return false;
     }
 
     /// <summary>Gets the other environment than the given one.</summary>

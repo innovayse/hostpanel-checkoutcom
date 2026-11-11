@@ -25,6 +25,25 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// </param>
     public void Reply(HttpMethod method, string path, HttpStatusCode status, string body, string? apiKey = null)
     {
+        Enqueue(method, path, apiKey, new FakeReply(status, body));
+    }
+
+    /// <summary>Sets up a route with a reply that is more than a status and a body.</summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    /// <param name="reply">The reply, given to a call made with any key.</param>
+    public void ReplyWith(HttpMethod method, string path, FakeReply reply)
+    {
+        Enqueue(method, path, null, reply);
+    }
+
+    /// <summary>Adds a reply to the sequence of a route.</summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route.</param>
+    /// <param name="apiKey">The secret key the reply is for, or <see langword="null"/> for any.</param>
+    /// <param name="reply">The reply.</param>
+    private void Enqueue(HttpMethod method, string path, string? apiKey, FakeReply reply)
+    {
         var key = RouteKey(method, path, apiKey is null ? null : "Bearer " + apiKey);
         if (!_routes.TryGetValue(key, out var queue))
         {
@@ -32,7 +51,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
             _routes[key] = queue;
         }
 
-        queue.Enqueue(new FakeReply(status, body));
+        queue.Enqueue(reply);
     }
 
     /// <summary>Builds the key a route is stored under.</summary>
@@ -71,9 +90,17 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         }
 
         var reply = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
+        HttpContent content = reply.AnnouncesLength
+            ? new StringContent(reply.Body, Encoding.UTF8, "application/json")
+            : new UnsizedContent(reply.Body);
         return new HttpResponseMessage(reply.Status)
         {
-            Content = new StringContent(reply.Body, Encoding.UTF8, "application/json"),
+            Content = content,
+
+            // The client of the host fills in the request an answer belongs to; a fake has to do the same.
+            RequestMessage = reply.KnowsItsRequest
+                ? new HttpRequestMessage(request.Method, reply.FinalUri ?? uri)
+                : null,
         };
     }
 }

@@ -14,6 +14,29 @@ public sealed class CheckoutComModesTests
         Assert.Equal("production", CheckoutComModes.Name(CheckoutComMode.Production));
     }
 
+    /// <summary>A mode is read from its name, whatever the case, and from nothing else.</summary>
+    /// <param name="name">The name as saved.</param>
+    /// <param name="expected">The name of the mode it must read as, or <see langword="null"/> for none.</param>
+    [Theory]
+    [InlineData("sandbox", nameof(CheckoutComMode.Sandbox))]
+    [InlineData("Sandbox", nameof(CheckoutComMode.Sandbox))]
+    [InlineData("production", nameof(CheckoutComMode.Production))]
+    [InlineData("PRODUCTION", nameof(CheckoutComMode.Production))]
+    [InlineData("live", null)]
+    [InlineData("", null)]
+    [InlineData(" sandbox", null)]
+    [InlineData(null, null)]
+    public void TryParse_ReadsTheNameOfAMode(string? name, string? expected)
+    {
+        var parsed = CheckoutComModes.TryParse(name, out var mode);
+
+        Assert.Equal(expected is not null, parsed);
+        if (expected is not null)
+        {
+            Assert.Equal(Enum.Parse<CheckoutComMode>(expected), mode);
+        }
+    }
+
     /// <summary>The other mode of the sandbox is production and the other way round.</summary>
     [Fact]
     public void Other_IsTheMirrorMode()

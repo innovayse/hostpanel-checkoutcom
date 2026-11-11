@@ -16,16 +16,17 @@ internal sealed class CheckoutComModeCheck
     private readonly CheckoutComMode _mode;
 
     /// <summary>
-    /// Builds the client of the other mode when its key is saved and fits the mode, otherwise answers
-    /// <see langword="null"/>. Called only when the page is unknown, so a setting of the other mode that nothing needs
-    /// is never read before then.
+    /// Builds the client of the other mode when its key and account prefix are saved and fit the mode, otherwise
+    /// answers <see langword="null"/>. Called only when the page is unknown, so a setting of the other mode that
+    /// nothing needs is never read before then.
     /// </summary>
     private readonly Func<ICheckoutComApi?> _otherClient;
 
     /// <summary>Initializes the check.</summary>
     /// <param name="mode">The mode the plugin is set to.</param>
     /// <param name="otherClient">
-    /// Builds the client of the other mode, or answers <see langword="null"/> when no usable key of it is saved.
+    /// Builds the client of the other mode, or answers <see langword="null"/> when no usable key or account prefix of
+    /// it is saved.
     /// </param>
     public CheckoutComModeCheck(CheckoutComMode mode, Func<ICheckoutComApi?> otherClient)
     {

@@ -6,21 +6,83 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Domain;
 /// <summary>Reading Checkout.com's status words, and what each payment status means for the host.</summary>
 public sealed class CheckoutComStatusWordsTests
 {
-    /// <summary>
-    /// A word equal to the member name split at its capitals, in any case, reads as that member.
-    /// </summary>
+    /// <summary>A documented page status word reads as its member.</summary>
     /// <param name="raw">The word as Checkout.com writes it.</param>
     /// <param name="expected">The name of the member it names.</param>
     [Theory]
     [InlineData("Payment Received", nameof(CheckoutComPageStatus.PaymentReceived))]
-    [InlineData("payment received", nameof(CheckoutComPageStatus.PaymentReceived))]
-    [InlineData("PAYMENT RECEIVED", nameof(CheckoutComPageStatus.PaymentReceived))]
     [InlineData("Expired", nameof(CheckoutComPageStatus.Expired))]
-    public void Parse_KnownWord_ReadsTheMember(string raw, string expected)
+    public void Parse_KnownPageWord_ReadsTheMember(string raw, string expected)
     {
         var parsed = CheckoutComStatusWords.Parse(raw, CheckoutComPageStatus.Unknown);
 
         Assert.Equal(Enum.Parse<CheckoutComPageStatus>(expected), parsed);
+    }
+
+    /// <summary>A documented payment status word reads as its member; every member but the unknown has a row.</summary>
+    /// <param name="raw">The word as Checkout.com writes it.</param>
+    /// <param name="expected">The name of the member it names.</param>
+    [Theory]
+    [InlineData("Voided", nameof(CheckoutComPaymentStatus.Voided))]
+    [InlineData("Captured", nameof(CheckoutComPaymentStatus.Captured))]
+    [InlineData("Partially Refunded", nameof(CheckoutComPaymentStatus.PartiallyRefunded))]
+    [InlineData("Refunded", nameof(CheckoutComPaymentStatus.Refunded))]
+    [InlineData("Declined", nameof(CheckoutComPaymentStatus.Declined))]
+    [InlineData("Canceled", nameof(CheckoutComPaymentStatus.Canceled))]
+    [InlineData("Expired", nameof(CheckoutComPaymentStatus.Expired))]
+    [InlineData("Paid", nameof(CheckoutComPaymentStatus.Paid))]
+    public void Parse_KnownPaymentWord_ReadsTheMember(string raw, string expected)
+    {
+        var parsed = CheckoutComStatusWords.Parse(raw, CheckoutComPaymentStatus.Unknown);
+
+        Assert.Equal(Enum.Parse<CheckoutComPaymentStatus>(expected), parsed);
+    }
+
+    /// <summary>The refund action type reads as the refund, and the other types of action as unknown.</summary>
+    [Fact]
+    public void Parse_ActionType_ReadsOnlyTheRefund()
+    {
+        Assert.Equal(
+            CheckoutComActionType.Refund,
+            CheckoutComStatusWords.Parse("Refund", CheckoutComActionType.Unknown));
+        Assert.Equal(
+            CheckoutComActionType.Unknown,
+            CheckoutComStatusWords.Parse("Capture", CheckoutComActionType.Unknown));
+    }
+
+    /// <summary>
+    /// A documented word in another case is not the status: only Checkout.com's own spelling reads, so a word that
+    /// Checkout.com never wrote cannot read as money taken.
+    /// </summary>
+    /// <param name="raw">The word in another case.</param>
+    [Theory]
+    [InlineData("captured")]
+    [InlineData("CAPTURED")]
+    [InlineData("paid")]
+    [InlineData("PAID")]
+    [InlineData("partially refunded")]
+    [InlineData("payment received")]
+    [InlineData("PAYMENT RECEIVED")]
+    public void Parse_DocumentedWordInAnotherCase_IsUnknown(string raw)
+    {
+        Assert.Equal(
+            CheckoutComPaymentStatus.Unknown,
+            CheckoutComStatusWords.Parse(raw, CheckoutComPaymentStatus.Unknown));
+        Assert.Equal(
+            CheckoutComPageStatus.Unknown,
+            CheckoutComStatusWords.Parse(raw, CheckoutComPageStatus.Unknown));
+    }
+
+    /// <summary>A word of one enum never reads as a member of another: the page word is no payment status.</summary>
+    [Fact]
+    public void Parse_AWordOfAnotherEnum_IsUnknown()
+    {
+        Assert.Equal(
+            CheckoutComPaymentStatus.Unknown,
+            CheckoutComStatusWords.Parse("Payment Received", CheckoutComPaymentStatus.Unknown));
+        Assert.Equal(
+            CheckoutComPageStatus.Unknown,
+            CheckoutComStatusWords.Parse("Captured", CheckoutComPageStatus.Unknown));
     }
 
     /// <summary>

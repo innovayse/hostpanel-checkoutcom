@@ -40,14 +40,11 @@ internal sealed class CheckoutComSettings
             return CheckoutComMode.Sandbox;
         }
 
-        return raw.ToLowerInvariant() switch
-        {
-            CheckoutComModes.SandboxName => CheckoutComMode.Sandbox,
-            CheckoutComModes.ProductionName => CheckoutComMode.Production,
-            _ => throw Invalid(
+        return CheckoutComModes.TryParse(raw, out var mode)
+            ? mode
+            : throw Invalid(
                 CheckoutComConfigKeys.Mode,
-                $"must be '{CheckoutComModes.SandboxName}' or '{CheckoutComModes.ProductionName}'"),
-        };
+                $"must be '{CheckoutComModes.SandboxName}' or '{CheckoutComModes.ProductionName}'");
     }
 
     /// <summary>Reads the <c>currency</c> setting as the text it was saved as, defaulting to euros.</summary>
@@ -68,13 +65,20 @@ internal sealed class CheckoutComSettings
             ?? throw Invalid(CheckoutComConfigKeys.Currency, "must name a currency this plugin charges in");
     }
 
-    /// <summary>Tells whether the secret key of a mode is saved and has the shape of that mode's key.</summary>
+    /// <summary>
+    /// Tells whether a client for a mode can be built: its secret key is saved and has the shape of that mode's key,
+    /// and its account prefix, if one is saved, is a valid prefix. A mode that is not usable is simply not there to
+    /// ask, so a setting of the mode that is not in use never makes a call for the mode in use fail.
+    /// </summary>
     /// <param name="mode">The mode.</param>
     /// <returns><see langword="true"/> when a client for the mode can be built.</returns>
-    public bool HasUsableSecretKey(CheckoutComMode mode)
+    public bool CanBuildClient(CheckoutComMode mode)
     {
         var key = Optional(SecretKeySetting(mode));
-        return key is not null && CheckoutComApiKeys.Matches(mode, key);
+        var prefix = Optional(AccountPrefixSetting(mode));
+        return key is not null
+            && CheckoutComApiKeys.Matches(mode, key)
+            && (prefix is null || CheckoutComHosts.IsValidAccountPrefix(prefix));
     }
 
     /// <summary>

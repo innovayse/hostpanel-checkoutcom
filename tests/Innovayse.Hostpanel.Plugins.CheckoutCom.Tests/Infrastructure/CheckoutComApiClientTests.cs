@@ -325,9 +325,13 @@ public sealed class CheckoutComApiClientTests
 
         Assert.Equal(CheckoutComFailureKind.Unreadable, ex.Kind);
         Assert.Null(ex.Status);
+        Assert.Null(ex.InnerException);
     }
 
-    /// <summary>A broken connection is a transport failure that does not repeat what the transport said.</summary>
+    /// <summary>
+    /// A broken connection is a transport failure that does not repeat what the transport said, not in the message and
+    /// not in the whole exception text a host or a logger prints, because the cause is not kept.
+    /// </summary>
     [Fact]
     public async Task Transport_ABrokenConnection_IsATransportFailure()
     {
@@ -339,7 +343,9 @@ public sealed class CheckoutComApiClientTests
 
         Assert.Equal(CheckoutComFailureKind.Transport, ex.Kind);
         Assert.Null(ex.Status);
+        Assert.Null(ex.InnerException);
         Assert.DoesNotContain("connection_marker_secret", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("connection_marker_secret", ex.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(logger.Warnings);
         Assert.Equal("Checkout.com {Operation} could not be reached: {Reason}", warning.Template);
         Assert.Equal("Checkout.com get payment could not be reached: HttpRequestException", warning.Message);
@@ -361,6 +367,7 @@ public sealed class CheckoutComApiClientTests
 
         Assert.Equal(CheckoutComFailureKind.Timeout, ex.Kind);
         Assert.Null(ex.Status);
+        Assert.Null(ex.InnerException);
         Assert.Equal("Checkout.com get payment failed: timed out.", ex.Message);
         var warning = Assert.Single(logger.Warnings);
         Assert.Equal("Checkout.com {Operation} timed out", warning.Template);
@@ -410,5 +417,166 @@ public sealed class CheckoutComApiClientTests
             () => ClientOver(handler, logger).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
 
         Assert.Equal(LogLevel.Warning, Assert.Single(logger.Entries).Level);
+    }
+
+    /// <summary>
+    /// A failure status is told apart by its kind: not found, too many calls, an outage on Checkout.com's side, or a
+    /// refusal, so a caller can tell a retry later from a permanent refusal without reading a message.
+    /// </summary>
+    /// <param name="status">The HTTP status of the failure answer.</param>
+    /// <param name="kind">The name of the kind it must be raised as.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, nameof(CheckoutComFailureKind.Refused))]
+    [InlineData(HttpStatusCode.Unauthorized, nameof(CheckoutComFailureKind.Refused))]
+    [InlineData(HttpStatusCode.Conflict, nameof(CheckoutComFailureKind.Refused))]
+    [InlineData(HttpStatusCode.UnprocessableEntity, nameof(CheckoutComFailureKind.Refused))]
+    [InlineData(HttpStatusCode.NotFound, nameof(CheckoutComFailureKind.NotFound))]
+    [InlineData(HttpStatusCode.TooManyRequests, nameof(CheckoutComFailureKind.RateLimited))]
+    [InlineData(HttpStatusCode.InternalServerError, nameof(CheckoutComFailureKind.ServerError))]
+    [InlineData(HttpStatusCode.BadGateway, nameof(CheckoutComFailureKind.ServerError))]
+    [InlineData(HttpStatusCode.ServiceUnavailable, nameof(CheckoutComFailureKind.ServerError))]
+    public async Task Failure_StatusDecidesTheKind(HttpStatusCode status, string kind)
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), status, CheckoutComSamples.Error());
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        Assert.Equal(Enum.Parse<CheckoutComFailureKind>(kind), ex.Kind);
+        Assert.Equal(status, ex.Status);
+        Assert.Equal($"Checkout.com get payment failed: HTTP {(int)status} request_invalid.", ex.Message);
+    }
+
+    /// <summary>
+    /// An answer longer than the limit is refused whatever its status and whether or not it announces its length. The
+    /// body is otherwise a good payment, so only its size can make the client refuse it.
+    /// </summary>
+    /// <param name="status">The HTTP status of the oversized answer.</param>
+    /// <param name="announcesLength">Whether the answer announces the length of its body.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.OK, false)]
+    [InlineData(HttpStatusCode.InternalServerError, true)]
+    [InlineData(HttpStatusCode.InternalServerError, false)]
+    public async Task Answer_OverTheLimit_IsTooLarge(HttpStatusCode status, bool announcesLength)
+    {
+        var handler = new FakeHttpMessageHandler();
+        var body = CheckoutComSamples.PadTo(
+            CheckoutComSamples.Payment("Captured"),
+            CheckoutComApiClient.MaxResponseBytes + 1);
+        handler.ReplyWith(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            new FakeReply(status, body, AnnouncesLength: announcesLength));
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        Assert.Equal(CheckoutComFailureKind.TooLarge, ex.Kind);
+        Assert.Equal(status, ex.Status);
+        Assert.Equal("Checkout.com get payment failed: the answer was too large.", ex.Message);
+    }
+
+    /// <summary>An answer exactly as long as the limit is still read, whether or not it announces its length.</summary>
+    /// <param name="announcesLength">Whether the answer announces the length of its body.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Answer_AtTheLimit_IsRead(bool announcesLength)
+    {
+        var handler = new FakeHttpMessageHandler();
+        var body = CheckoutComSamples.PadTo(
+            CheckoutComSamples.Payment("Captured"),
+            CheckoutComApiClient.MaxResponseBytes);
+        handler.ReplyWith(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            new FakeReply(HttpStatusCode.OK, body, AnnouncesLength: announcesLength));
+
+        var payment = await ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default);
+
+        Assert.Equal(CheckoutComSamples.PaymentId, payment.Id);
+    }
+
+    /// <summary>
+    /// An answer that says it came from another host, as after a redirect, or over plain http, is never read or
+    /// believed, though its body is a good payment.
+    /// </summary>
+    /// <param name="finalAddress">The address the answer says it came from.</param>
+    [Theory]
+    [InlineData("https://evil.example.test/payments/pay_synthetic_1")]
+    [InlineData("https://api.sandbox.checkout.com.evil.example.test/payments/pay_synthetic_1")]
+    [InlineData("https://api.checkout.com/payments/pay_synthetic_1")]
+    [InlineData("http://api.sandbox.checkout.com/payments/pay_synthetic_1")]
+    public async Task Answer_FromAnotherAddress_IsRedirectedAway(string finalAddress)
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.ReplyWith(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            new FakeReply(HttpStatusCode.OK, CheckoutComSamples.Payment("Captured"), new Uri(finalAddress)));
+        var logger = new CapturingLogger<CheckoutComApiClientTests>();
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, logger).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        Assert.Equal(CheckoutComFailureKind.RedirectedAway, ex.Kind);
+        Assert.Equal(HttpStatusCode.OK, ex.Status);
+        Assert.Equal("Checkout.com get payment failed: the answer came from another address.", ex.Message);
+        Assert.DoesNotContain(Key, ex.ToString(), StringComparison.Ordinal);
+        Assert.Single(logger.Warnings);
+    }
+
+    /// <summary>An answer that does not say which request it answers cannot be vouched for, so it is refused.</summary>
+    [Fact]
+    public async Task Answer_WithoutItsRequest_IsRedirectedAway()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.ReplyWith(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            new FakeReply(HttpStatusCode.OK, CheckoutComSamples.Payment("Captured"), KnowsItsRequest: false));
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        Assert.Equal(CheckoutComFailureKind.RedirectedAway, ex.Kind);
+    }
+
+    /// <summary>
+    /// A request id that is not a valid header value stops the refund before anything is sent, instead of sending the
+    /// refund without its idempotency key.
+    /// </summary>
+    [Fact]
+    public async Task CreateRefund_WithAnIdThatIsNotAHeaderValue_SendsNothing()
+    {
+        var handler = new FakeHttpMessageHandler();
+        var path = CheckoutComSamples.RefundsPath();
+        handler.Reply(HttpMethod.Post, path, HttpStatusCode.Accepted, CheckoutComSamples.Refund());
+        var client = ClientOver(handler, new());
+
+        await Assert.ThrowsAsync<FormatException>(
+            () => client.CreateRefundAsync(CheckoutComSamples.PaymentId, 500, "hp-key\nbad", default));
+
+        Assert.Empty(handler.Requests);
+    }
+
+    /// <summary>
+    /// A member that differs from the documented name only in case is not read, so an answer of another shape never
+    /// reads as the expected one.
+    /// </summary>
+    [Fact]
+    public async Task GetPayment_MembersInAnotherCase_AreNotRead()
+    {
+        var handler = new FakeHttpMessageHandler();
+        var body = "{ \"ID\": \"pay_synthetic_1\", \"STATUS\": \"Captured\", \"Amount\": 2500 }";
+        handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.OK, body);
+
+        var payment = await ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default);
+
+        Assert.Null(payment.Id);
+        Assert.Null(payment.Status);
+        Assert.Null(payment.AmountMinor);
     }
 }

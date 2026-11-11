@@ -104,7 +104,6 @@ public sealed class CheckoutComGetStatusTests
     [InlineData("Paid")]
     [InlineData("Partially Refunded")]
     [InlineData("Refunded")]
-    [InlineData("captured")]
     public async Task GetStatus_OtherStatusesThatTookTheMoney_ArePaid(string status)
     {
         var harness = new GatewayHarness();
@@ -142,6 +141,8 @@ public sealed class CheckoutComGetStatusTests
     [InlineData("Chargeback")]
     [InlineData("A Brand New Status")]
     [InlineData("Voided,Pending")]
+    [InlineData("captured")]
+    [InlineData("PAID")]
     public async Task GetStatus_UnfinishedOrUnknownPayment_IsPending(string status)
     {
         var harness = new GatewayHarness();
@@ -380,15 +381,16 @@ public sealed class CheckoutComGetStatusTests
     /// Every refusal that is not a missing page, and an outage, is raised: none says anything about the payment.
     /// </summary>
     /// <param name="status">The HTTP status.</param>
+    /// <param name="kind">The name of the kind it is raised as.</param>
     [Theory]
-    [InlineData(HttpStatusCode.Unauthorized)]
-    [InlineData(HttpStatusCode.Forbidden)]
-    [InlineData(HttpStatusCode.UnprocessableEntity)]
-    [InlineData(HttpStatusCode.TooManyRequests)]
-    [InlineData(HttpStatusCode.InternalServerError)]
-    [InlineData(HttpStatusCode.BadGateway)]
-    [InlineData(HttpStatusCode.ServiceUnavailable)]
-    public async Task GetStatus_AnyOtherFailureOfThePageRead_IsRaised(HttpStatusCode status)
+    [InlineData(HttpStatusCode.Unauthorized, nameof(CheckoutComFailureKind.Refused))]
+    [InlineData(HttpStatusCode.Forbidden, nameof(CheckoutComFailureKind.Refused))]
+    [InlineData(HttpStatusCode.UnprocessableEntity, nameof(CheckoutComFailureKind.Refused))]
+    [InlineData(HttpStatusCode.TooManyRequests, nameof(CheckoutComFailureKind.RateLimited))]
+    [InlineData(HttpStatusCode.InternalServerError, nameof(CheckoutComFailureKind.ServerError))]
+    [InlineData(HttpStatusCode.BadGateway, nameof(CheckoutComFailureKind.ServerError))]
+    [InlineData(HttpStatusCode.ServiceUnavailable, nameof(CheckoutComFailureKind.ServerError))]
+    public async Task GetStatus_AnyOtherFailureOfThePageRead_IsRaised(HttpStatusCode status, string kind)
     {
         var harness = new GatewayHarness();
         harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), status, CheckoutComSamples.Error());
@@ -397,7 +399,7 @@ public sealed class CheckoutComGetStatusTests
             () => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default));
 
         Assert.Equal(status, ex.Status);
-        Assert.Equal(CheckoutComFailureKind.Refused, ex.Kind);
+        Assert.Equal(Enum.Parse<CheckoutComFailureKind>(kind), ex.Kind);
     }
 
     /// <summary>A payment Checkout.com does not know although the page names it is unclear, so it is raised.</summary>

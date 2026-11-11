@@ -133,6 +133,44 @@ public sealed class CheckoutComCreatePaymentTests
         Assert.Equal("INV-1001", body.RootElement.GetProperty("description").GetString());
     }
 
+    /// <summary>The language of the instruction becomes the locale of the page when Checkout.com has it.</summary>
+    /// <param name="language">The language of the instruction.</param>
+    /// <param name="locale">The locale that must be sent.</param>
+    [Theory]
+    [InlineData("en", "en-GB")]
+    [InlineData("de", "de-DE")]
+    [InlineData("DE", "de-DE")]
+    [InlineData("ar", "ar")]
+    public async Task Create_WithALanguageCheckoutComHas_SendsItsLocale(string language, string locale)
+    {
+        var harness = new GatewayHarness();
+        var instruction = new PaymentInstruction("INV-1001", 1050, ReturnUrl, null, language);
+
+        await StartAsync(harness, CheckoutComSamples.PageCreated(), instruction);
+
+        using var body = SentBody(harness);
+        Assert.Equal(locale, body.RootElement.GetProperty("locale").GetString());
+    }
+
+    /// <summary>A language Checkout.com has no page in, or none, sends no locale and keeps the default page.</summary>
+    /// <param name="language">The language of the instruction.</param>
+    [Theory]
+    [InlineData("ru")]
+    [InlineData("hy")]
+    [InlineData("zh")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task Create_WithALanguageCheckoutComLacks_SendsNoLocale(string? language)
+    {
+        var harness = new GatewayHarness();
+        var instruction = new PaymentInstruction("INV-1001", 1050, ReturnUrl, null, language);
+
+        await StartAsync(harness, CheckoutComSamples.PageCreated(), instruction);
+
+        using var body = SentBody(harness);
+        Assert.False(body.RootElement.TryGetProperty("locale", out _));
+    }
+
     /// <summary>By default no processing channel is sent.</summary>
     [Fact]
     public async Task Create_ByDefault_SendsNoProcessingChannel()
@@ -261,8 +299,8 @@ public sealed class CheckoutComCreatePaymentTests
         var second = await Assert.ThrowsAsync<CheckoutComRefusalException>(
             () => StartAsync(withoutRedirect, CheckoutComSamples.PageCreated(redirect: null)));
 
-        Assert.Equal(CheckoutComRefusalKind.ForeignRedirect, first.Kind);
-        Assert.Equal(CheckoutComRefusalKind.ForeignRedirect, second.Kind);
+        Assert.Equal(CheckoutComRefusalKind.MissingPage, first.Kind);
+        Assert.Equal(CheckoutComRefusalKind.MissingPage, second.Kind);
     }
 
     /// <summary>
