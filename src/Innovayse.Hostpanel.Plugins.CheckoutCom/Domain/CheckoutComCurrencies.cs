@@ -1,9 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 
 /// <summary>
-/// The currencies the plugin charges in. Checkout.com takes an amount in minor units as a whole number, which is what the
-/// host holds, so no conversion happens: the list is limited to currencies whose minor unit is the same for the host and for
-/// Checkout.com, the two-decimal currencies and the whole-unit yen and won.
+/// The currencies the plugin charges in. Checkout.com takes an amount in minor units as a whole number, which is what
+/// the host holds, so no conversion happens: the list is limited to currencies whose minor unit is the same for the
+/// host and for Checkout.com, the two-decimal currencies and the whole-unit yen and won.
 /// </summary>
 internal static class CheckoutComCurrencies
 {

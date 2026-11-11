@@ -5,13 +5,16 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Application;
 
-/// <summary>The settings: the mode, the two secret keys that never mix, the currency and the optional account settings.</summary>
+/// <summary>
+/// The settings: the mode, the two secret keys that never mix, the currency and the account settings. Each is read
+/// through the gateway, the way the host reaches it.
+/// </summary>
 public sealed class CheckoutComConfigurationTests
 {
     /// <summary>A public key, which is no secret key and fits neither mode.</summary>
     private const string PublicKey = "pk_sbox_SyntheticPublicKey";
 
-    /// <summary>Builds a harness with some settings replaced.</summary>
+    /// <summary>Builds a harness with one setting replaced.</summary>
     /// <param name="key">The setting to replace.</param>
     /// <param name="value">Its new value; <see langword="null"/> removes it.</param>
     /// <returns>The harness.</returns>
@@ -25,7 +28,24 @@ public sealed class CheckoutComConfigurationTests
     /// <returns>A task that completes with the answer.</returns>
     private static Task<GatewayPaymentStatus> StatusAsync(GatewayHarness harness)
     {
-        return harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None);
+        return harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default);
+    }
+
+    /// <summary>Asks to start a payment, which needs the currency and the page settings as well.</summary>
+    /// <param name="harness">The harness.</param>
+    /// <returns>A task that completes with the session.</returns>
+    private static Task<PaymentSession> StartAsync(GatewayHarness harness)
+    {
+        var instruction = new PaymentInstruction("INV-1", 100, "https://panel.example.org/r", null, null);
+        return harness.Gateway.CreatePaymentAsync(instruction, default);
+    }
+
+    /// <summary>Serves a pending page, so that a status call succeeds.</summary>
+    /// <param name="harness">The harness.</param>
+    private static void ServePendingPage(GatewayHarness harness)
+    {
+        var page = CheckoutComSamples.Page("Payment Pending", null);
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, page);
     }
 
     /// <summary>An empty mode means the sandbox, so a half-configured plugin moves no real money.</summary>
@@ -37,7 +57,7 @@ public sealed class CheckoutComConfigurationTests
     public async Task Mode_Empty_MeansTheSandbox(string? mode)
     {
         var harness = With(CheckoutComConfigKeys.Mode, mode);
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page("Payment Pending", null));
+        ServePendingPage(harness);
 
         await StatusAsync(harness);
 
@@ -51,14 +71,16 @@ public sealed class CheckoutComConfigurationTests
     public async Task Mode_IsReadWithoutRegardToCaseOrSpaces()
     {
         var harness = With(CheckoutComConfigKeys.Mode, "  Production ");
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page("Payment Pending", null));
+        ServePendingPage(harness);
 
         await StatusAsync(harness);
 
         Assert.Equal(GatewayHarness.ProductionHost, Assert.Single(harness.Handler.Requests).Host);
     }
 
-    /// <summary>A mode that is neither sandbox nor production is refused before any call, so a typo cannot reach real money.</summary>
+    /// <summary>
+    /// A mode that is neither sandbox nor production is refused before any call, so a typo cannot pay live.
+    /// </summary>
     /// <param name="mode">The mode.</param>
     [Theory]
     [InlineData("live")]
@@ -74,7 +96,9 @@ public sealed class CheckoutComConfigurationTests
         Assert.Empty(harness.Handler.Requests);
     }
 
-    /// <summary>A production key in sandbox mode is refused before any call, and the message does not repeat the key.</summary>
+    /// <summary>
+    /// A production key in sandbox mode is refused before any call, and the message does not repeat the key.
+    /// </summary>
     [Fact]
     public async Task SandboxMode_WithAProductionKey_IsRefusedBeforeAnyCall()
     {
@@ -88,7 +112,9 @@ public sealed class CheckoutComConfigurationTests
         Assert.Empty(harness.Handler.Requests);
     }
 
-    /// <summary>A sandbox key in production mode is refused before any call, and the message does not repeat the key.</summary>
+    /// <summary>
+    /// A sandbox key in production mode is refused before any call, and the message does not repeat the key.
+    /// </summary>
     [Fact]
     public async Task ProductionMode_WithASandboxKey_IsRefusedBeforeAnyCall()
     {
@@ -151,14 +177,17 @@ public sealed class CheckoutComConfigurationTests
     public async Task Key_IsTrimmedBeforeUse()
     {
         var harness = With(CheckoutComConfigKeys.SandboxSecretKey, "  " + GatewayHarness.SandboxKey + "\n");
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page("Payment Pending", null));
+        ServePendingPage(harness);
 
         await StatusAsync(harness);
 
-        Assert.Equal("Bearer " + GatewayHarness.SandboxKey, Assert.Single(harness.Handler.Requests).Headers["Authorization"]);
+        var request = Assert.Single(harness.Handler.Requests);
+        Assert.Equal("Bearer " + GatewayHarness.SandboxKey, request.Headers["Authorization"]);
     }
 
-    /// <summary>The currency defaults to euros, and the numeric code the host compares is the one of the saved currency.</summary>
+    /// <summary>
+    /// The currency defaults to euros, and the numeric code the host compares is the one of the saved currency.
+    /// </summary>
     /// <param name="setting">The saved currency, empty for none.</param>
     /// <param name="numeric">The numeric code the host sees.</param>
     [Theory]
@@ -170,53 +199,96 @@ public sealed class CheckoutComConfigurationTests
     public void CurrencyCode_FollowsTheSetting(string? setting, string numeric)
     {
         var harness = With(CheckoutComConfigKeys.Currency, setting);
+        var plugin = (IPaymentPlugin)harness.Gateway;
 
         Assert.Equal(numeric, harness.Gateway.CurrencyCode);
-        var plugin = (IPaymentPlugin)harness.Gateway;
         Assert.True(plugin.AcceptsCurrency(numeric));
         Assert.False(plugin.AcceptsCurrency("000"));
     }
 
-    /// <summary>A currency the plugin does not charge in is refused instead of being charged in euros.</summary>
+    /// <summary>
+    /// A currency the plugin does not charge in does not make the code getter throw, so the host can still list
+    /// gateways: the code matches no invoice currency, and a payment is refused with a message naming the setting.
+    /// </summary>
     [Fact]
-    public async Task Currency_Unknown_IsRefused()
+    public async Task Currency_Unknown_MatchesNoInvoiceAndRefusesThePayment()
     {
         var harness = With(CheckoutComConfigKeys.Currency, "KWD");
+        var plugin = (IPaymentPlugin)harness.Gateway;
 
-        Assert.Throws<InvalidOperationException>(() => harness.Gateway.CurrencyCode);
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => harness.Gateway.CreatePaymentAsync(new PaymentInstruction("INV-1", 100, "https://panel.example.org/r", null, null), CancellationToken.None));
+        Assert.Equal(string.Empty, harness.Gateway.CurrencyCode);
+        Assert.False(plugin.AcceptsCurrency("414"));
+        Assert.False(plugin.AcceptsCurrency("978"));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(harness));
+        Assert.Contains(CheckoutComConfigKeys.Currency, ex.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);
     }
 
-    /// <summary>An account prefix that could change the host is refused before any call.</summary>
+    /// <summary>
+    /// An account prefix that could change the host is refused before any call, in the setting of its mode.
+    /// </summary>
+    /// <param name="mode">The mode.</param>
+    /// <param name="setting">The prefix setting of the mode.</param>
     /// <param name="prefix">The prefix.</param>
     [Theory]
-    [InlineData("ABC")]
-    [InlineData("a.evil")]
-    [InlineData("a/b")]
-    [InlineData("a@evil.example")]
-    [InlineData("a b")]
-    public async Task AccountPrefix_Unsafe_IsRefusedBeforeAnyCall(string prefix)
+    [InlineData("sandbox", CheckoutComConfigKeys.SandboxAccountPrefix, "ABC")]
+    [InlineData("sandbox", CheckoutComConfigKeys.SandboxAccountPrefix, "a.evil")]
+    [InlineData("production", CheckoutComConfigKeys.ProductionAccountPrefix, "a/b")]
+    [InlineData("production", CheckoutComConfigKeys.ProductionAccountPrefix, "a@evil.example")]
+    [InlineData("production", CheckoutComConfigKeys.ProductionAccountPrefix, "a b")]
+    public async Task AccountPrefix_Unsafe_IsRefusedBeforeAnyCall(string mode, string setting, string prefix)
     {
-        var harness = With(CheckoutComConfigKeys.AccountPrefix, prefix);
+        var harness = new GatewayHarness(new Dictionary<string, string?>
+        {
+            [CheckoutComConfigKeys.Mode] = mode,
+            [setting] = prefix,
+        });
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => StatusAsync(harness));
 
-        Assert.Contains(CheckoutComConfigKeys.AccountPrefix, ex.Message, StringComparison.Ordinal);
+        Assert.Contains(setting, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(prefix, ex.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>The prefix of the other mode is not looked at, so a bad one there does not stop this mode.</summary>
+    [Fact]
+    public async Task AccountPrefix_OfTheOtherMode_IsNotUsed()
+    {
+        var harness = With(CheckoutComConfigKeys.ProductionAccountPrefix, "NOT VALID");
+        ServePendingPage(harness);
+
+        await StatusAsync(harness);
+
+        Assert.Equal(GatewayHarness.SandboxHost, Assert.Single(harness.Handler.Requests).Host);
     }
 
     /// <summary>A blank account prefix means none.</summary>
     [Fact]
     public async Task AccountPrefix_Blank_MeansTheSharedHost()
     {
-        var harness = With(CheckoutComConfigKeys.AccountPrefix, "  ");
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page("Payment Pending", null));
+        var harness = With(CheckoutComConfigKeys.SandboxAccountPrefix, "  ");
+        ServePendingPage(harness);
 
         await StatusAsync(harness);
 
         Assert.Equal(GatewayHarness.SandboxHost, Assert.Single(harness.Handler.Requests).Host);
+    }
+
+    /// <summary>The billing country the page request needs is required: without one no call is made.</summary>
+    /// <param name="country">A missing or blank country.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public async Task BillingCountry_Missing_IsRefusedBeforeAnyCall(string? country)
+    {
+        var harness = With(CheckoutComConfigKeys.BillingCountry, country);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(harness));
+
+        Assert.Contains(CheckoutComConfigKeys.BillingCountry, ex.Message, StringComparison.Ordinal);
+        Assert.Contains("required", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
     }
 
     /// <summary>A billing country that is not two letters is refused before any call.</summary>
@@ -229,10 +301,28 @@ public sealed class CheckoutComConfigurationTests
     {
         var harness = With(CheckoutComConfigKeys.BillingCountry, country);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => harness.Gateway.CreatePaymentAsync(new PaymentInstruction("INV-1", 100, "https://panel.example.org/r", null, null), CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(harness));
 
         Assert.Contains(CheckoutComConfigKeys.BillingCountry, ex.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>
+    /// A processing channel that is not a <c>pc_</c> id is refused before any call and is not repeated.
+    /// </summary>
+    /// <param name="channel">The channel.</param>
+    [Theory]
+    [InlineData("synthetic")]
+    [InlineData("pc_UPPER")]
+    [InlineData("pc_a\",\"x\":\"y")]
+    public async Task ProcessingChannel_NotAnId_IsRefusedBeforeAnyCall(string channel)
+    {
+        var harness = With(CheckoutComConfigKeys.ProcessingChannelId, channel);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(harness));
+
+        Assert.Contains(CheckoutComConfigKeys.ProcessingChannelId, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(channel, ex.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);
     }
 }

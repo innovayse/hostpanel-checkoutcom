@@ -21,7 +21,12 @@ internal sealed class GatewayHarness
 
     /// <summary>Initializes the harness.</summary>
     /// <param name="overrides">Settings to replace; a <see langword="null"/> value removes the setting.</param>
-    public GatewayHarness(IReadOnlyDictionary<string, string?>? overrides = null)
+    /// <param name="handler">The handler standing in for Checkout.com; the fake one when not given.</param>
+    /// <param name="time">The clock the timeouts run on; the real one when not given.</param>
+    public GatewayHarness(
+        IReadOnlyDictionary<string, string?>? overrides = null,
+        HttpMessageHandler? handler = null,
+        TimeProvider? time = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -29,6 +34,7 @@ internal sealed class GatewayHarness
             [Key(CheckoutComConfigKeys.ProductionSecretKey)] = ProductionKey,
             [Key(CheckoutComConfigKeys.Mode)] = "sandbox",
             [Key(CheckoutComConfigKeys.Currency)] = "EUR",
+            [Key(CheckoutComConfigKeys.BillingCountry)] = "GB",
         };
         foreach (var (name, value) in overrides ?? new Dictionary<string, string?>())
         {
@@ -36,7 +42,8 @@ internal sealed class GatewayHarness
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        Gateway = new CheckoutComPaymentGateway(configuration, Logger, new HttpClient(Handler));
+        var http = new HttpClient(handler ?? Handler);
+        Gateway = new CheckoutComPaymentGateway(configuration, Logger, http, time ?? TimeProvider.System);
     }
 
     /// <summary>Gets the fake Checkout.com the gateway talks to.</summary>

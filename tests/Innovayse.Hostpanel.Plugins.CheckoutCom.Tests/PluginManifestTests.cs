@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Manifest;
@@ -7,13 +8,22 @@ using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests;
 
 /// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
 public sealed class PluginManifestTests
 {
-    /// <summary>Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.</summary>
+    /// <summary>The SVG namespace every plugin icon is in.</summary>
+    private const string SvgNamespace = "http://www.w3.org/2000/svg";
+
+    /// <summary>The XML namespace of namespace declarations, whose values may name addresses.</summary>
+    private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+
+    /// <summary>
+    /// Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.
+    /// </summary>
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
@@ -23,11 +33,14 @@ public sealed class PluginManifestTests
     /// <returns>The manifest.</returns>
     private static PluginManifest Load()
     {
-        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
-        return JsonSerializer.Deserialize<PluginManifest>(text, Options)!;
+        var text = File.ReadAllText(RepositoryFiles.BuiltManifestPath());
+        return JsonSerializer.Deserialize<PluginManifest>(text, Options)
+            ?? throw new InvalidOperationException("The manifest is empty.");
     }
 
-    /// <summary>The manifest declares version 2, a payment plugin, and the id the code reads its settings under.</summary>
+    /// <summary>
+    /// The manifest declares version 2, a payment plugin, and the id the code reads its settings under.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresAV2PaymentPlugin()
     {
@@ -42,8 +55,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest declares no routes and no capabilities, and the gateway implements no endpoint interface: the SDK gives a
-    /// callback no way to settle a payment, so settlement is the host's polling of the status.
+    /// The manifest declares no routes and no capabilities, and the gateway implements no endpoint interface: the SDK
+    /// gives a callback no way to settle a payment, so settlement is the host's polling of the status.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresNoRoutesAndNoCapabilities()
@@ -57,7 +70,7 @@ public sealed class PluginManifestTests
         Assert.False(typeof(IPluginEndpoints).IsAssignableFrom(typeof(CheckoutComPaymentGateway)));
     }
 
-    /// <summary>The gateway claims no cancel capability: a payments page nobody pays lapses by itself and has nothing to cancel.</summary>
+    /// <summary>The gateway claims no cancel capability: a payments page nobody pays lapses by itself.</summary>
     [Fact]
     public void Gateway_IsNotAPaymentCancelPlugin()
     {
@@ -68,9 +81,10 @@ public sealed class PluginManifestTests
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var sdk = typeof(CheckoutComPaymentGateway).Assembly.GetReferencedAssemblies().Single(name => name.Name == "Hostpanel.Sdk");
+        var references = typeof(CheckoutComPaymentGateway).Assembly.GetReferencedAssemblies();
+        var sdk = references.Single(name => name.Name == "Hostpanel.Sdk");
 
-        Assert.Equal(3, sdk.Version!.Major);
+        Assert.Equal(3, sdk.Version?.Major);
     }
 
     /// <summary>The entry point names the gateway class, and that class implements the payment contract.</summary>
@@ -89,12 +103,16 @@ public sealed class PluginManifestTests
     [Fact]
     public void Manifest_VersionMatchesTheAssembly()
     {
-        var assemblyVersion = typeof(CheckoutComPaymentGateway).Assembly.GetName().Version!;
+        var assemblyVersion = typeof(CheckoutComPaymentGateway).Assembly.GetName().Version
+            ?? throw new InvalidOperationException("The assembly has no version.");
+        var expected = new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build);
 
-        Assert.Equal(Version.Parse(Load().Version), new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
+        Assert.Equal(Version.Parse(Load().Version), expected);
     }
 
-    /// <summary>The settings are typed: both keys are secrets, the mode is a select of sandbox and production, and the optional ones are plain text.</summary>
+    /// <summary>
+    /// The settings are typed: keys are secrets, the mode is a select, the billing country is required.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresTypedSettings()
     {
@@ -112,10 +130,18 @@ public sealed class PluginManifestTests
         Assert.Equal("sandbox", mode.Default);
 
         Assert.Equal(PluginSettingType.Select, settings[CheckoutComConfigKeys.Currency].Type);
-        foreach (var optional in new[] { CheckoutComConfigKeys.AccountPrefix, CheckoutComConfigKeys.ProcessingChannelId, CheckoutComConfigKeys.BillingCountry })
+        Assert.Equal(PluginSettingType.Text, settings[CheckoutComConfigKeys.BillingCountry].Type);
+        Assert.True(settings[CheckoutComConfigKeys.BillingCountry].Required);
+        var optional = new[]
         {
-            Assert.Equal(PluginSettingType.Text, settings[optional].Type);
-            Assert.False(settings[optional].Required);
+            CheckoutComConfigKeys.SandboxAccountPrefix,
+            CheckoutComConfigKeys.ProductionAccountPrefix,
+            CheckoutComConfigKeys.ProcessingChannelId,
+        };
+        foreach (var key in optional)
+        {
+            Assert.Equal(PluginSettingType.Text, settings[key].Type);
+            Assert.False(settings[key].Required);
         }
     }
 
@@ -130,7 +156,8 @@ public sealed class PluginManifestTests
             CheckoutComConfigKeys.SandboxSecretKey,
             CheckoutComConfigKeys.ProductionSecretKey,
             CheckoutComConfigKeys.Currency,
-            CheckoutComConfigKeys.AccountPrefix,
+            CheckoutComConfigKeys.SandboxAccountPrefix,
+            CheckoutComConfigKeys.ProductionAccountPrefix,
             CheckoutComConfigKeys.ProcessingChannelId,
             CheckoutComConfigKeys.BillingCountry,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
@@ -138,7 +165,9 @@ public sealed class PluginManifestTests
         Assert.Equal(read, declared);
     }
 
-    /// <summary>Every currency the select offers is one the plugin knows, none is offered twice, and the default is one of them.</summary>
+    /// <summary>
+    /// Every currency the select offers is one the plugin knows, none twice, and the default is offered.
+    /// </summary>
     [Fact]
     public void Manifest_OffersOnlyCurrenciesThePluginKnows()
     {
@@ -169,10 +198,11 @@ public sealed class PluginManifestTests
         Assert.Equal(new[] { "en", "hy", "ru" }, locales.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
         foreach (var (name, texts) in locales)
         {
-            Assert.Equal(
-                locales["en"].Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
-                texts.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-            Assert.All(texts.Values, text => Assert.False(string.IsNullOrWhiteSpace(text), $"A text of locale {name} is empty."));
+            var expected = locales["en"].Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray();
+            Assert.Equal(expected, texts.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+            Assert.All(
+                texts.Values,
+                text => Assert.False(string.IsNullOrWhiteSpace(text), $"A text of {name} is empty."));
         }
     }
 
@@ -190,7 +220,19 @@ public sealed class PluginManifestTests
         }
     }
 
-    /// <summary>The manifest declares no external origin: the payer is sent to Checkout.com's page by a redirect, and nothing is framed.</summary>
+    /// <summary>The help of the billing country says it is required, and the prefix help says it is optional.</summary>
+    [Fact]
+    public void Manifest_HelpTextsStateWhatIsRequired()
+    {
+        var english = Load().Locales["en"];
+
+        Assert.DoesNotContain("Optional", english["setting.billingCountry.help"], StringComparison.Ordinal);
+        Assert.StartsWith("Optional", english["setting.sandboxAccountPrefix.help"], StringComparison.Ordinal);
+        Assert.StartsWith("Optional", english["setting.productionAccountPrefix.help"], StringComparison.Ordinal);
+        Assert.StartsWith("Optional", english["setting.processingChannelId.help"], StringComparison.Ordinal);
+    }
+
+    /// <summary>The manifest declares no external origin: the payer is redirected, and nothing is framed.</summary>
     [Fact]
     public void Manifest_DeclaresNoExternalOrigins()
     {
@@ -204,42 +246,55 @@ public sealed class PluginManifestTests
     [Fact]
     public void Manifest_IconIsAPlainSvgInsideThePackage()
     {
-        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
-        var icon = manifest.RootElement.GetProperty("icon").GetString();
+        using var manifest = JsonDocument.Parse(File.ReadAllText(RepositoryFiles.BuiltManifestPath()));
+        var icon = manifest.RootElement.GetProperty("icon").GetString() ?? string.Empty;
 
         Assert.Equal("assets/icon.svg", icon);
-        Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString());
+        Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString() ?? string.Empty);
 
-        var path = Path.Combine(AppContext.BaseDirectory, icon!);
+        var path = Path.Combine(AppContext.BaseDirectory, icon);
         Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
 
         // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = System.Xml.Linq.XDocument.Load(path).Root!;
+        var root = XDocument.Load(path).Root ?? throw new InvalidOperationException("The icon has no root.");
         Assert.Equal("svg", root.Name.LocalName);
-        Assert.Equal("http://www.w3.org/2000/svg", root.Name.NamespaceName);
+        Assert.Equal(SvgNamespace, root.Name.NamespaceName);
 
-        var forbidden = new[] { "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set" };
+        var forbidden = new[]
+        {
+            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
+        };
         foreach (var element in root.DescendantsAndSelf())
         {
             Assert.DoesNotContain(element.Name.LocalName, forbidden);
-
             foreach (var attribute in element.Attributes())
             {
-                Assert.False(attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase), $"Event handler {attribute.Name.LocalName} is not allowed.");
-
-                if (attribute.Name.LocalName.Equals("href", StringComparison.OrdinalIgnoreCase))
-                {
-                    Assert.StartsWith("#", attribute.Value);
-                }
-
-                if (attribute.Name.LocalName != "xmlns" && attribute.Name.NamespaceName != "http://www.w3.org/2000/xmlns/")
-                {
-                    Assert.DoesNotContain("javascript:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("http:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("https:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("data:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                }
+                AssertAttributeIsInert(attribute);
             }
+        }
+    }
+
+    /// <summary>Asserts that an attribute of the icon is no event handler, link or address.</summary>
+    /// <param name="attribute">The attribute.</param>
+    private static void AssertAttributeIsInert(XAttribute attribute)
+    {
+        var name = attribute.Name.LocalName;
+        Assert.False(
+            name.StartsWith("on", StringComparison.OrdinalIgnoreCase),
+            $"Event handler {name} is not allowed.");
+        if (name.Equals("href", StringComparison.OrdinalIgnoreCase))
+        {
+            Assert.StartsWith("#", attribute.Value, StringComparison.Ordinal);
+        }
+
+        if (name == "xmlns" || attribute.Name.NamespaceName == XmlnsNamespace)
+        {
+            return;
+        }
+
+        foreach (var scheme in new[] { "javascript:", "http:", "https:", "data:" })
+        {
+            Assert.DoesNotContain(scheme, attribute.Value, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

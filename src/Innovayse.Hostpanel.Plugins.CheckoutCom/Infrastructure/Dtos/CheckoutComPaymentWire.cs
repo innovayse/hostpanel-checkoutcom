@@ -7,7 +7,9 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Dtos;
 /// <summary>A payment as the Payments API returns it (get payment details).</summary>
 /// <param name="Id">The payment id.</param>
 /// <param name="Status">The payment status word, for example <c>Captured</c>.</param>
-/// <param name="Amount">The payment amount in minor units; <see langword="null"/> when it is absent or not a whole number.</param>
+/// <param name="Amount">
+/// The payment amount in minor units; <see langword="null"/> when it is absent or not a whole number.
+/// </param>
 /// <param name="Currency">The alphabetic ISO 4217 currency code, for example <c>EUR</c>.</param>
 /// <param name="Balances">The running balances, which carry the total refunded.</param>
 internal sealed record CheckoutComPaymentWire(

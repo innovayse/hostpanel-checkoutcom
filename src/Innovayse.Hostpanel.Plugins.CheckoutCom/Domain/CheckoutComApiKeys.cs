@@ -3,8 +3,8 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 
 /// <summary>
-/// The shape of Checkout.com secret keys: a sandbox key starts with <c>sk_sbox_</c> and a production key with <c>sk_</c>
-/// without the sandbox marker. A public key (<c>pk_</c>) is no secret key and fits neither mode.
+/// The shape of Checkout.com secret keys: a sandbox key starts with <c>sk_sbox_</c> and a production key with
+/// <c>sk_</c> without the sandbox marker. A public key (<c>pk_</c>) is no secret key and fits neither mode.
 /// </summary>
 internal static class CheckoutComApiKeys
 {
@@ -29,14 +29,14 @@ internal static class CheckoutComApiKeys
     }
 
     /// <summary>
-    /// Tells whether a key belongs to a mode. A production key in sandbox mode, or the other way round, is a mistake that would
-    /// send real money through a payment meant as a test, so it is refused before any call.
+    /// Tells whether a key belongs to a mode. A production key in sandbox mode, or the other way round, is a mistake
+    /// that would send real money through a payment meant as a test, so it is refused before any call.
     /// </summary>
     /// <param name="mode">The mode.</param>
     /// <param name="key">The secret key; never written to a log or a message.</param>
     /// <returns>
-    /// <see langword="true"/> when the key starts with the prefix of the mode and has something after it; a production key
-    /// must also not carry the sandbox marker.
+    /// <see langword="true"/> when the key starts with the prefix of the mode and has something after it; a
+    /// production key must also not carry the sandbox marker.
     /// </returns>
     public static bool Matches(CheckoutComMode mode, string key)
     {

@@ -14,18 +14,20 @@ library that references only the published `Hostpanel.Sdk` package.
 - Plugin id: `checkoutcom`, type `Payment`, manifest version 2.
 - SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
-- API: Checkout.com hosted payments, payments and refunds, on `https://api.sandbox.checkout.com` (sandbox) and `https://api.checkout.com` (production), each optionally behind the account prefix below.
+- API: Checkout.com hosted payments, payments and refunds, on `https://api.sandbox.checkout.com` (sandbox) and `https://api.checkout.com` (production), each optionally behind the account prefix of its environment (see Settings).
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
 ## What it does
 
 | Host operation | Checkout.com API | Notes |
 |---|---|---|
-| Start a payment | `POST /hosted-payments` | One hosted payments page with the amount as the host's whole number of minor units, the currency, the order number as `reference` and in `metadata`, a description (the invoice text, else the order number) and the return address as `success_url`, `cancel_url` and `failure_url`. The processing channel and the billing country are sent only when they are set. The payer is redirected to the `redirect` link. Only a `checkout.com` address is ever returned to the host. The return address must be an absolute `https` address and the amount must be above zero. |
-| Read the status | `GET /hosted-payments/{id}`, then `GET /payments/{payment_id}` | The page is read first. `Payment Pending` and any unknown page status are `Pending`, `Expired` is `Declined`. When the page says `Payment Received` and names a payment, the payment is read. `Captured`, `Paid`, `Partially Refunded` and `Refunded` are `Paid`, with the payment id as transaction id and the amount and currency, which the host compares with the invoice, but only when the answer checks out: the page and the payment are the ones that were asked for, the currency is one the plugin knows, and the amount is a whole number above zero (a fraction, an exponent, a text or a value too large for 64 bits is never rounded and never read). Anything else that says paid is `Pending` and logs a warning, so it credits nothing. `Declined`, `Canceled`, `Expired` and `Voided` are `Declined`; every other status is `Pending`. A page id Checkout.com does not know is declined, unless the key of the other environment is saved and knows it: then the plugin raises a clear mode mismatch error, because the page was made in the other environment. Every other refusal (401, 403, 422, 429), an outage and a timeout are raised, never read as a state, so the host asks again. A payment the page names but Checkout.com does not know is raised too. |
-| Refund | `GET` page, `GET` payment, `GET /payments/{id}/actions`, then `POST /payments/{id}/refunds` | Full or partial, only for a payment that was paid. The host's refund id becomes the `Cko-Idempotency-Key` and the `reference` of the refund, digested whole into 46 characters. A retry first reads the total refunded of the payment, which must be a whole number of at least zero or nothing is sent, then looks the reference up among the approved refund actions and answers the id of the refund found, so it cannot refund twice even after Checkout.com has forgotten the idempotency key. When the total refunded minus what the host recorded already covers the amount and no refund carries the reference, a retry cannot be told from a new refund and nothing is sent. The answer must name a refund action, or the refund is a failure. The overload without a host refund id sends a new key and reference on every call and looks nothing up. |
+| Start a payment | `POST /hosted-payments` | One hosted payments page with the amount as the host's whole number of minor units, the currency, the order number as `reference` and in `metadata`, a description (the invoice text, else the order number), the return address as `success_url`, `cancel_url` and `failure_url`, and the billing country from the settings. The processing channel is sent only when it is set. The payer is redirected to the `redirect` link. Only a `checkout.com` address is ever returned to the host. The return address must be an absolute `https` address and the amount must be above zero. |
+| Read the status | `GET /hosted-payments/{id}`, then `GET /payments/{payment_id}` | The page is read first. `Payment Pending` and any unknown page status are `Pending`, `Expired` is `Declined`. When the page says `Payment Received` and names a payment, the payment is read. `Captured`, `Paid`, `Partially Refunded` and `Refunded` are `Paid`, with the payment id as transaction id and the amount and currency, which the host compares with the invoice, but only when the answer checks out: the page and the payment are the ones that were asked for, the currency is one the plugin knows, and the amount is a whole number above zero (a fraction, an exponent, a text or a value too large for 64 bits is never rounded and never read). Anything else that says paid is `Pending` and logs a warning, so it credits nothing. `Declined`, `Canceled`, `Expired` and `Voided` are `Declined`; every other status is `Pending`. A status word matches one status name exactly (letters and single spaces only), so a list such as `Voided,Pending` never reads as the status its numbers add up to. The raw status handed to the host is cut to 64 characters. A page id Checkout.com does not know is declined, unless the key of the other environment is saved and knows it: then the plugin raises a mode mismatch refusal, because the page was made in the other environment. Every other refusal (401, 403, 422, 429), an outage and a timeout are raised, never read as a state, so the host asks again. A payment the page names but Checkout.com does not know is raised too. |
+| Refund | `GET` page, `GET` payment, `GET /payments/{id}/actions`, then `POST /payments/{id}/refunds` | Full or partial, only for a payment that was paid. The host's refund id becomes the `Cko-Idempotency-Key` and the `reference` of the refund, digested whole into 46 characters. A retry first reads the total refunded of the payment, which must be a whole number of at least zero or nothing is sent, then looks the reference up among the approved refund actions and answers the id of the refund found, so it cannot refund twice even after Checkout.com has forgotten the idempotency key (it keeps one for 72 hours by default). When the total refunded minus what the host recorded already covers the amount and no refund carries the reference, a retry cannot be told from a new refund and nothing is sent. The answer must name a refund action, or the refund is refused. The overload without a host refund id is refused with `NotSupportedException`, because a retry of it could refund twice; the host calls the other one. |
 
 There is no cancel operation: a hosted payments page nobody pays lapses on Checkout.com's side without a call, so the plugin does not implement `IPaymentCancelPlugin`.
+
+Failures are typed. A call that fails raises `CheckoutComApiException` (kind: timeout, transport, unreadable answer, not found, refused; the message holds the operation, the kind, the HTTP status and a short error type of lower case letters, digits and underscores, up to 64 characters, and nothing else). A refusal the plugin makes itself raises `CheckoutComRefusalException` (kind: mode mismatch, not paid, no payment on the page, answer for another resource, refunded total unreadable, retry ambiguous, foreign redirect, missing refund id).
 
 Amounts: the host's minor units are sent as they are. The currency list is limited to the two-decimal currencies and the whole-unit yen and won, where the host's minor unit and Checkout.com's are the same.
 
@@ -38,31 +40,39 @@ Configured on the Integrations page after installing the plugin.
 | `mode` | select: `sandbox`, `production` | yes | Which environment and which secret key are used. An empty value means sandbox; any other value is refused, so a typo cannot reach real money. |
 | `sandbox_secret_key` | secret | for sandbox mode | The sandbox secret key, starting with `sk_sbox_`. Stored encrypted by the host and never logged. |
 | `production_secret_key` | secret | for production mode | The production secret key, starting with `sk_` and not `sk_sbox_`. A key that does not belong to the active mode is refused before any call, and so is a public key. |
-| `currency` | select (32 currencies) | yes | The one currency the plugin charges in. The host offers Checkout.com only for invoices in this currency. |
-| `account_prefix` | text | no | The prefix of the account's API address, lower case letters and digits only (up to 32). When set, the API host is `{prefix}.api.sandbox.checkout.com` or `{prefix}.api.checkout.com`. Anything else is refused before any call. |
-| `processing_channel_id` | text | no | Sent as `processing_channel_id` with every payment page. |
-| `billing_country` | text | no | A two letter country code, sent as the billing country of every payment page. Anything else is refused before any call. |
+| `currency` | select (32 currencies) | yes | The one currency the plugin charges in. The host offers Checkout.com only for invoices in this currency. While the saved currency is one the plugin cannot charge in, the gateway reports an empty currency code that matches no invoice (it never throws while the host lists gateways), and a payment is refused with a message naming the setting. |
+| `sandbox_account_prefix` | text | no | The first eight characters of the sandbox client ID without `cli_`, in lower case. Checkout.com gives each account its own address, `https://{prefix}.api.sandbox.checkout.com`. Lower case letters and digits only (up to 32); anything else is refused before any call. |
+| `production_account_prefix` | text | no | The same for production, `https://{prefix}.api.checkout.com`. The sandbox and production prefixes differ, so each environment has its own setting, and only the prefix of the active environment is read. |
+| `processing_channel_id` | text | no | Sent as `processing_channel_id` with every payment page. It must be `pc_` followed by lower case letters and digits (64 characters at most), or it is refused before any call. |
+| `billing_country` | text | yes | A two letter country code sent as the billing country of every payment page. Checkout.com asks for a country when a page is created, so there is no payment without it. Some payment methods only work with one country, so pick the country of most of your clients. |
 
-The key of the inactive mode may stay empty, but when it is saved the plugin uses it for one extra look, to tell a page made in the other environment from one that does not exist. A key is trimmed before it is used.
+The key of the inactive mode may stay empty, but when it is saved the plugin uses it for one extra look, to tell a page made in the other environment from one that does not exist. A key is trimmed before it is used. A page that belongs to another Checkout.com account answers 404 under this account's key, exactly like a page that never existed, so it reads as declined; check the account prefix and the key if every payment of a working setup suddenly reads as declined.
 
 ## No webhook
 
 The plugin has no webhook route and declares no external origin. The SDK gives a callback no way to settle a payment, so such an endpoint would only cost a call to Checkout.com for every anonymous request and change nothing. Payments settle through `GetStatusAsync`, which the host's reconciliation polls and which always reads Checkout.com's own state.
 
-## Assumptions to verify in the sandbox
+## What the Checkout.com documentation confirms, and what is still assumed
 
-These follow Checkout.com's published API as understood when the plugin was written and have not been run against Checkout.com from this repository, because the tests never reach the network:
+The plugin follows Checkout.com's published documentation (the Hosted Payments Page, get payment details, get payment actions, refund and idempotency pages, read in November 2026). Nothing has been run against Checkout.com from this repository, because the tests never reach the network.
 
-- `POST /hosted-payments` answers `id` and `_links.redirect.href`, and `GET /hosted-payments/{id}` answers `status` (`Payment Pending`, `Payment Received`, `Expired`) and, once paid, `payment_id`.
-- The hosted payments page may require `billing.address.country`; when the create call is refused for want of it, set the billing country setting.
-- An account with more than one processing channel may require `processing_channel_id` on the create call.
-- `GET /payments/{id}` answers `status`, `currency`, an `amount` that is a whole number of minor units and `balances.total_refunded`.
-- `GET /payments/{id}/actions` answers a JSON array whose refund actions carry `type` `Refund`, the `reference` the refund was made under and `approved`.
-- `POST /payments/{id}/refunds` accepts a `reference` of 46 characters (the limit is taken to be 50), honours `Cko-Idempotency-Key` for a day, and answers `action_id`.
-- The sandbox and production secret keys start with `sk_sbox_` and `sk_` respectively, and an account prefix, when the account has one, is the same for both environments.
+Confirmed in the documentation:
+
+- `POST /hosted-payments` answers `id` and `_links.redirect.href`, and `GET /hosted-payments/{id}` answers `status` (`Payment Pending`, `Payment Received`, `Expired`) and `payment_id`, which holds the text `undefined` while no payment was received (the plugin reads it only for `Payment Received`).
+- Account hosts are `https://{prefix}.api.checkout.com` and `https://{prefix}.api.sandbox.checkout.com`, the prefix is the first eight characters of the client ID without `cli_`, and the sandbox and production client IDs differ.
+- `GET /payments/{id}` answers `status` (for example `Captured`), a whole-number `amount`, `currency` and `balances.total_refunded`.
+- `GET /payments/{id}/actions` answers a JSON array of actions with `id`, `type` (for example `Refund`), `amount`, `approved` and `reference`.
+- `POST /payments/{id}/refunds` answers `action_id` and `reference`, and honours `Cko-Idempotency-Key` for 72 hours by default, saving the answer only for a `2xx`; a concurrent request with the same key answers 409, which the plugin raises.
+
+Still assumed:
+
+- The billing country is enforced on the page request. The documentation lists the country among the details to provide and shows it in the request example, and some payment methods require a given country, but it does not say that a card-only page is refused without one, so the plugin always sends it and makes the setting required.
+- The `reference` of a refund shows on its action in the actions list (the documentation shows it on an authorization action), and a reference may hold at least the 46 characters the plugin sends.
+- The processing channel id is `pc_` followed by lower case letters and digits.
+- The payment statuses `Paid`, `Partially Refunded` and `Refunded` are written as the plugin reads them.
+- A page that belongs to no account of the key answers 404.
+- A paid page reaches `Captured` without a separate capture call, which depends on the capture setting of the account.
 - A whole number of minor units is what Checkout.com expects for every currency on the list, with no extra rule for the two-decimal ones or for yen and won.
-- A payment page that is paid reaches `Captured` without a separate capture call, as it does when capture is left at its default.
-- The hosted page and the redirect link are on `checkout.com` hosts, and a page id Checkout.com does not know answers 404.
 
 ## Marketplace listing
 

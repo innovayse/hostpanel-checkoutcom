@@ -2,11 +2,17 @@ using System.Net;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Infrastructure;
 
-/// <summary>The HTTP client on its own: how it authorises a call, how it reads an answer, and what a failure reveals.</summary>
+/// <summary>
+/// The HTTP client on its own: how it authorises a call, how it reads an answer, what a failure reveals, and when
+/// it gives up.
+/// </summary>
 public sealed class CheckoutComApiClientTests
 {
     /// <summary>A key that must never appear in an exception message or a log line.</summary>
@@ -18,10 +24,14 @@ public sealed class CheckoutComApiClientTests
     /// <summary>Builds a client over a handler.</summary>
     /// <param name="handler">The handler standing in for Checkout.com.</param>
     /// <param name="logger">The logger the client writes to.</param>
+    /// <param name="time">The clock the timeout runs on; the real one when not given.</param>
     /// <returns>The client.</returns>
-    private static CheckoutComApiClient ClientOver(HttpMessageHandler handler, CapturingLogger<CheckoutComApiClientTests> logger)
+    private static CheckoutComApiClient ClientOver(
+        HttpMessageHandler handler,
+        CapturingLogger<CheckoutComApiClientTests> logger,
+        TimeProvider? time = null)
     {
-        return new CheckoutComApiClient(new HttpClient(handler), Base, Key, logger);
+        return new CheckoutComApiClient(new HttpClient(handler), Base, Key, logger, time ?? TimeProvider.System);
     }
 
     /// <summary>A read is sent to the host of the mode with the key as a Bearer token and no idempotency key.</summary>
@@ -29,9 +39,10 @@ public sealed class CheckoutComApiClientTests
     public async Task GetPayment_IsAuthorisedWithTheSecretKeyAsABearerToken()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.OK, CheckoutComSamples.Payment("Captured"));
+        var path = CheckoutComSamples.PaymentPath();
+        handler.Reply(HttpMethod.Get, path, HttpStatusCode.OK, CheckoutComSamples.Payment("Captured"));
 
-        var payment = await ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, CancellationToken.None);
+        var payment = await ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal("api.sandbox.checkout.com", request.Host);
@@ -46,9 +57,10 @@ public sealed class CheckoutComApiClientTests
     public async Task GetPayment_ReadsAmountCurrencyAndTotalRefunded()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.OK, CheckoutComSamples.Payment("Captured", "2500", "EUR", "700"));
+        var body = CheckoutComSamples.Payment("Captured", "2500", "EUR", "700");
+        handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.OK, body);
 
-        var payment = await ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, CancellationToken.None);
+        var payment = await ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default);
 
         Assert.Equal("Captured", payment.Status);
         Assert.Equal(2500L, payment.AmountMinor);
@@ -61,9 +73,11 @@ public sealed class CheckoutComApiClientTests
     public async Task CreateRefund_SendsTheIdempotencyKeyAndTheReference()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Post, CheckoutComSamples.RefundsPath(), HttpStatusCode.Accepted, CheckoutComSamples.Refund());
+        var path = CheckoutComSamples.RefundsPath();
+        handler.Reply(HttpMethod.Post, path, HttpStatusCode.Accepted, CheckoutComSamples.Refund());
 
-        var refund = await ClientOver(handler, new()).CreateRefundAsync(CheckoutComSamples.PaymentId, 500, "hp-key-1", CancellationToken.None);
+        var client = ClientOver(handler, new());
+        var refund = await client.CreateRefundAsync(CheckoutComSamples.PaymentId, 500, "hp-key-1", default);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal("hp-key-1", request.Headers["Cko-Idempotency-Key"]);
@@ -77,17 +91,29 @@ public sealed class CheckoutComApiClientTests
     public async Task ListActions_ReadsEveryAction()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(
-            HttpMethod.Get,
-            CheckoutComSamples.ActionsPath(),
-            HttpStatusCode.OK,
-            CheckoutComSamples.Actions(CheckoutComSamples.Action("act_1", "Refund", "hp-a"), CheckoutComSamples.Action("act_2", "Capture", null, false)));
+        var body = CheckoutComSamples.Actions(
+            CheckoutComSamples.Action("act_1", "Refund", "hp-a"),
+            CheckoutComSamples.Action("act_2", "Capture", null, false));
+        handler.Reply(HttpMethod.Get, CheckoutComSamples.ActionsPath(), HttpStatusCode.OK, body);
 
-        var actions = await ClientOver(handler, new()).ListActionsAsync(CheckoutComSamples.PaymentId, CancellationToken.None);
+        var actions = await ClientOver(handler, new()).ListActionsAsync(CheckoutComSamples.PaymentId, default);
 
         Assert.Equal(2, actions.Count);
         Assert.Equal(new CheckoutComAction("act_1", "Refund", "hp-a", true), actions[0]);
         Assert.Equal(new CheckoutComAction("act_2", "Capture", null, false), actions[1]);
+    }
+
+    /// <summary>A null entry in the actions list is dropped instead of failing the whole read.</summary>
+    [Fact]
+    public async Task ListActions_DropsNullEntries()
+    {
+        var handler = new FakeHttpMessageHandler();
+        var body = CheckoutComSamples.Actions("null", CheckoutComSamples.Action("act_1", "Refund", "hp-a"));
+        handler.Reply(HttpMethod.Get, CheckoutComSamples.ActionsPath(), HttpStatusCode.OK, body);
+
+        var actions = await ClientOver(handler, new()).ListActionsAsync(CheckoutComSamples.PaymentId, default);
+
+        Assert.Equal("act_1", Assert.Single(actions).Id);
     }
 
     /// <summary>An id that holds path characters cannot change the path of the call.</summary>
@@ -97,30 +123,121 @@ public sealed class CheckoutComApiClientTests
         var handler = new FakeHttpMessageHandler();
         handler.Reply(HttpMethod.Get, "/payments/a%2Fb%3Fc", HttpStatusCode.OK, CheckoutComSamples.Payment("Captured"));
 
-        await ClientOver(handler, new()).GetPaymentAsync("a/b?c", CancellationToken.None);
+        await ClientOver(handler, new()).GetPaymentAsync("a/b?c", default);
 
         Assert.Equal("/payments/a%2Fb%3Fc", Assert.Single(handler.Requests).Path);
     }
 
-    /// <summary>A refusal reports the operation, the status and the error type, and nothing of the body, the key or the request.</summary>
+    /// <summary>
+    /// A refusal reports the operation, the status and the error type, and nothing of the body or the key.
+    /// </summary>
     [Fact]
     public async Task Failure_ReportsOnlyTheOperationTheStatusAndTheErrorType()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Post, CheckoutComSamples.RefundsPath(), HttpStatusCode.UnprocessableEntity, CheckoutComSamples.Error("refund_amount_exceeds_balance"));
+        var body = CheckoutComSamples.Error("refund_amount_exceeds_balance");
+        handler.Reply(HttpMethod.Post, CheckoutComSamples.RefundsPath(), HttpStatusCode.UnprocessableEntity, body);
         var logger = new CapturingLogger<CheckoutComApiClientTests>();
+        var client = ClientOver(handler, logger);
 
         var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
-            () => ClientOver(handler, logger).CreateRefundAsync(CheckoutComSamples.PaymentId, 500, "hp-key-1", CancellationToken.None));
+            () => client.CreateRefundAsync(CheckoutComSamples.PaymentId, 500, "hp-key-1", default));
 
+        Assert.Equal(CheckoutComFailureKind.Refused, ex.Kind);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, ex.Status);
         Assert.Equal("refund_amount_exceeds_balance", ex.ErrorType);
         Assert.Equal("Checkout.com create refund failed: HTTP 422 refund_amount_exceeds_balance.", ex.Message);
-        Assert.DoesNotContain("leaky_detail_marker", ex.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(CheckoutComSamples.LeakMarker, ex.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("req_synthetic", ex.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(Key, ex.ToString(), StringComparison.Ordinal);
         Assert.All(logger.Entries, entry => Assert.DoesNotContain(Key, entry.Message, StringComparison.Ordinal));
-        Assert.All(logger.Entries, entry => Assert.DoesNotContain("leaky_detail_marker", entry.Message, StringComparison.Ordinal));
+        Assert.All(
+            logger.Entries,
+            entry => Assert.DoesNotContain(CheckoutComSamples.LeakMarker, entry.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The warning of a refusal names the operation, the status and the error type, and holds no secret.
+    /// </summary>
+    [Fact]
+    public async Task Failure_WritesAWarningWithTheOperationTheStatusAndTheErrorType()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            HttpStatusCode.TooManyRequests,
+            CheckoutComSamples.Error("too_many_requests"));
+        var logger = new CapturingLogger<CheckoutComApiClientTests>();
+
+        await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, logger).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Equal("Checkout.com {Operation} answered HTTP {Status} {ErrorType}", warning.Template);
+        Assert.Equal("Checkout.com get payment answered HTTP 429 too_many_requests", warning.Message);
+    }
+
+    /// <summary>
+    /// An error type that is long or holds anything but lower case letters, digits and underscores is not reported.
+    /// </summary>
+    /// <param name="errorType">The error type the body carries.</param>
+    [Theory]
+    [InlineData("Request Invalid")]
+    [InlineData("request-invalid")]
+    [InlineData("request_invalid\nsecret")]
+    [InlineData("")]
+    public async Task Failure_WithAnErrorTypeOfAnotherShape_ReportsNoErrorType(string errorType)
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            HttpStatusCode.BadRequest,
+            CheckoutComSamples.Error(errorType));
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        Assert.Null(ex.ErrorType);
+        Assert.Equal("Checkout.com get payment failed: HTTP 400.", ex.Message);
+    }
+
+    /// <summary>An error type longer than 64 characters is not reported, and one of exactly 64 is.</summary>
+    [Fact]
+    public async Task Failure_ErrorTypeIsBoundedAtSixtyFourCharacters()
+    {
+        var handler = new FakeHttpMessageHandler();
+        var path = CheckoutComSamples.PaymentPath();
+        var longest = new string('a', 64);
+        handler.Reply(HttpMethod.Get, path, HttpStatusCode.BadRequest, CheckoutComSamples.Error(longest));
+        handler.Reply(HttpMethod.Get, path, HttpStatusCode.BadRequest, CheckoutComSamples.Error(longest + "a"));
+        var client = ClientOver(handler, new());
+
+        var exact = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => client.GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+        var tooLong = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => client.GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        Assert.Equal(longest, exact.ErrorType);
+        Assert.Null(tooLong.ErrorType);
+    }
+
+    /// <summary>A missing resource is told apart from every other refusal by its kind.</summary>
+    [Fact]
+    public async Task Failure_NotFound_HasItsOwnKind()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            HttpStatusCode.NotFound,
+            CheckoutComSamples.Error());
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        Assert.Equal(CheckoutComFailureKind.NotFound, ex.Kind);
     }
 
     /// <summary>An error page that is not JSON still reports the status.</summary>
@@ -128,53 +245,90 @@ public sealed class CheckoutComApiClientTests
     public async Task Failure_WithAnHtmlBody_ReportsTheStatusAlone()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.BadGateway, "<html>secret page</html>");
+        handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            HttpStatusCode.BadGateway,
+            "<html>secret page</html>");
 
         var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
-            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, CancellationToken.None));
+            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
 
         Assert.Equal(HttpStatusCode.BadGateway, ex.Status);
         Assert.Null(ex.ErrorType);
         Assert.Equal("Checkout.com get payment failed: HTTP 502.", ex.Message);
     }
 
-    /// <summary>A success answer that is not the JSON the call promises is a failure with no status.</summary>
+    /// <summary>
+    /// A success answer that is not the JSON the call promises is an unreadable answer with no status.
+    /// </summary>
     /// <param name="body">The body.</param>
     [Theory]
     [InlineData("not json")]
     [InlineData("")]
     [InlineData("null")]
-    public async Task Read_AnUnreadableSuccessBody_IsAFailureWithNoStatus(string body)
+    public async Task Read_AnUnreadableSuccessBody_IsAnUnreadableFailureWithNoStatus(string body)
     {
         var handler = new FakeHttpMessageHandler();
         handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.OK, body);
 
         var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
-            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, CancellationToken.None));
+            () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
 
+        Assert.Equal(CheckoutComFailureKind.Unreadable, ex.Kind);
         Assert.Null(ex.Status);
     }
 
-    /// <summary>A broken connection is a failure with no status that does not repeat what the transport said.</summary>
+    /// <summary>A broken connection is a transport failure that does not repeat what the transport said.</summary>
     [Fact]
-    public async Task Transport_ABrokenConnection_IsAFailureWithNoStatus()
+    public async Task Transport_ABrokenConnection_IsATransportFailure()
     {
         var logger = new CapturingLogger<CheckoutComApiClientTests>();
+        var client = ClientOver(new ThrowingHttpMessageHandler(), logger);
 
         var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
-            () => ClientOver(new ThrowingHttpMessageHandler(), logger).GetPaymentAsync(CheckoutComSamples.PaymentId, CancellationToken.None));
+            () => client.GetPaymentAsync(CheckoutComSamples.PaymentId, default));
 
+        Assert.Equal(CheckoutComFailureKind.Transport, ex.Kind);
         Assert.Null(ex.Status);
         Assert.DoesNotContain("connection_marker_secret", ex.Message, StringComparison.Ordinal);
-        Assert.All(logger.Entries, entry => Assert.DoesNotContain("connection_marker_secret", entry.Message, StringComparison.Ordinal));
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Equal("Checkout.com {Operation} could not be reached: {Reason}", warning.Template);
+        Assert.Equal("Checkout.com get payment could not be reached: HttpRequestException", warning.Message);
     }
 
-    /// <summary>A cancellation the caller asked for stays a cancellation and is not turned into a failure of Checkout.com.</summary>
+    /// <summary>A call that is not answered within 30 seconds on the clock of the client is a timeout.</summary>
+    [Fact]
+    public async Task Timeout_ACallNobodyAnswers_IsATimeoutAfterThirtySeconds()
+    {
+        var time = new FakeTimeProvider();
+        var logger = new CapturingLogger<CheckoutComApiClientTests>();
+        var client = ClientOver(new HangingHttpMessageHandler(), logger, time);
+
+        var call = client.GetPaymentAsync(CheckoutComSamples.PaymentId, default);
+        time.Advance(TimeSpan.FromSeconds(29));
+        Assert.False(call.IsCompleted);
+        time.Advance(TimeSpan.FromSeconds(2));
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(() => call);
+
+        Assert.Equal(CheckoutComFailureKind.Timeout, ex.Kind);
+        Assert.Null(ex.Status);
+        Assert.Equal("Checkout.com get payment failed: timed out.", ex.Message);
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Equal("Checkout.com {Operation} timed out", warning.Template);
+        Assert.Equal("Checkout.com get payment timed out", warning.Message);
+    }
+
+    /// <summary>A cancellation the caller asked for stays a cancellation and is not turned into a failure.</summary>
     [Fact]
     public async Task Cancellation_ByTheCaller_IsNotWrapped()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.OK, CheckoutComSamples.Payment("Captured"));
+        handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            HttpStatusCode.OK,
+            CheckoutComSamples.Payment("Captured"));
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
 
@@ -186,6 +340,27 @@ public sealed class CheckoutComApiClientTests
     [Fact]
     public void Constructor_BlankKey_IsRefused()
     {
-        Assert.Throws<ArgumentException>(() => new CheckoutComApiClient(new HttpClient(), Base, " ", new CapturingLogger<CheckoutComApiClientTests>()));
+        using var http = new HttpClient();
+        var logger = new CapturingLogger<CheckoutComApiClientTests>();
+
+        Assert.Throws<ArgumentException>(() => new CheckoutComApiClient(http, Base, " ", logger, TimeProvider.System));
+    }
+
+    /// <summary>The warnings the client writes are at the warning level, so a test can find them.</summary>
+    [Fact]
+    public async Task Failure_WarningsAreAtTheWarningLevel()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            HttpStatusCode.Forbidden,
+            CheckoutComSamples.Error());
+        var logger = new CapturingLogger<CheckoutComApiClientTests>();
+
+        await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, logger).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Entries).Level);
     }
 }

@@ -1,8 +1,11 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 using Microsoft.Extensions.Logging;
 
@@ -18,43 +21,65 @@ public sealed class CheckoutComGetStatusTests
     /// <param name="paymentId">The payment id the page names; <see langword="null"/> leaves it out.</param>
     /// <returns>The status.</returns>
     private static async Task<GatewayPaymentStatus> ReadAsync(
-        GatewayHarness harness, string pageStatus, string? payment = null, string? paymentId = CheckoutComSamples.PaymentId)
+        GatewayHarness harness,
+        string pageStatus,
+        string? payment = null,
+        string? paymentId = CheckoutComSamples.PaymentId)
     {
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page(pageStatus, paymentId));
+        var page = CheckoutComSamples.Page(pageStatus, paymentId);
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, page);
         if (payment is not null)
         {
             harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.OK, payment);
         }
 
-        return await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None);
+        return await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default);
     }
 
-    /// <summary>Asserts that a status is pending, credits nothing, and that a warning was written.</summary>
+    /// <summary>
+    /// Asserts that a status is pending and credits nothing, and that exactly one warning was written, which names
+    /// the id it is about and holds no key.
+    /// </summary>
     /// <param name="harness">The harness whose logger is read.</param>
     /// <param name="status">The status.</param>
-    private static void AssertPendingWithAWarning(GatewayHarness harness, GatewayPaymentStatus status)
+    /// <param name="template">A part of the message template the warning must have.</param>
+    /// <param name="id">The id the warning must name.</param>
+    private static void AssertPendingWithAWarning(
+        GatewayHarness harness,
+        GatewayPaymentStatus status,
+        string template,
+        string id)
     {
         Assert.Equal(GatewayPaymentState.Pending, status.State);
         Assert.Null(status.TransactionId);
         Assert.Null(status.AmountMinor);
         Assert.Null(status.Currency);
-        Assert.Contains(harness.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+        var warning = Assert.Single(harness.Logger.Warnings);
+        Assert.Contains(template, warning.Template, StringComparison.Ordinal);
+        Assert.Contains(id, warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(GatewayHarness.SandboxKey, warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(GatewayHarness.ProductionKey, warning.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A captured payment is paid, with the payment id, the amount and the numeric currency the host compares with the invoice.</summary>
+    /// <summary>
+    /// A captured payment is paid, with the payment id, the amount and the numeric currency for the host.
+    /// </summary>
     [Fact]
     public async Task GetStatus_CapturedPayment_IsPaidWithAmountAndCurrency()
     {
         var harness = new GatewayHarness();
 
-        var status = await ReadAsync(harness, "Payment Received", CheckoutComSamples.Payment("Captured", "2500", "EUR"));
+        var status = await ReadAsync(
+            harness,
+            "Payment Received",
+            CheckoutComSamples.Payment("Captured", "2500", "EUR"));
 
         Assert.Equal(GatewayPaymentState.Paid, status.State);
         Assert.Equal(CheckoutComSamples.PaymentId, status.TransactionId);
         Assert.Equal(2500L, status.AmountMinor);
         Assert.Equal("978", status.Currency);
         Assert.Equal("Captured", status.RawStatus);
-        Assert.DoesNotContain(harness.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Empty(harness.Logger.Warnings);
     }
 
     /// <summary>The page is read first and the payment it names second, each once, with the key of the mode.</summary>
@@ -65,8 +90,12 @@ public sealed class CheckoutComGetStatusTests
 
         await ReadAsync(harness, "Payment Received", CheckoutComSamples.Payment("Captured"));
 
-        Assert.Equal(new[] { CheckoutComSamples.PagePath(), CheckoutComSamples.PaymentPath() }, harness.Handler.Requests.Select(r => r.Path).ToArray());
-        Assert.All(harness.Handler.Requests, request => Assert.Equal("Bearer " + GatewayHarness.SandboxKey, request.Headers["Authorization"]));
+        var paths = harness.Handler.Requests.Select(r => r.Path).ToArray();
+        Assert.Equal(new[] { CheckoutComSamples.PagePath(), CheckoutComSamples.PaymentPath() }, paths);
+        var expectedAuthorization = "Bearer " + GatewayHarness.SandboxKey;
+        Assert.All(
+            harness.Handler.Requests,
+            request => Assert.Equal(expectedAuthorization, request.Headers["Authorization"]));
     }
 
     /// <summary>A payment that was captured and refunded since is still one that was paid.</summary>
@@ -112,6 +141,7 @@ public sealed class CheckoutComGetStatusTests
     [InlineData("Partially Captured")]
     [InlineData("Chargeback")]
     [InlineData("A Brand New Status")]
+    [InlineData("Voided,Pending")]
     public async Task GetStatus_UnfinishedOrUnknownPayment_IsPending(string status)
     {
         var harness = new GatewayHarness();
@@ -120,6 +150,19 @@ public sealed class CheckoutComGetStatusTests
 
         Assert.Equal(GatewayPaymentState.Pending, result.State);
         Assert.Null(result.TransactionId);
+    }
+
+    /// <summary>A status text longer than the host takes is cut before it is passed on.</summary>
+    [Fact]
+    public async Task GetStatus_LongStatusText_IsCutForTheHost()
+    {
+        var harness = new GatewayHarness();
+        var longStatus = new string('x', 500);
+
+        var result = await ReadAsync(harness, "Payment Received", CheckoutComSamples.Payment(longStatus));
+
+        Assert.Equal(GatewayPaymentState.Pending, result.State);
+        Assert.Equal(64, result.RawStatus?.Length);
     }
 
     /// <summary>A page nobody has paid yet is pending and no payment is looked up.</summary>
@@ -149,7 +192,7 @@ public sealed class CheckoutComGetStatusTests
         Assert.Single(harness.Handler.Requests);
     }
 
-    /// <summary>A paid payment whose amount does not read as a whole positive number is pending with a warning, never paid.</summary>
+    /// <summary>A paid payment whose amount does not read as a whole positive number is pending, never paid.</summary>
     /// <param name="amountJson">The raw JSON amount, <see langword="null"/> for a missing one.</param>
     [Theory]
     [InlineData("10.5")]
@@ -164,10 +207,16 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_PaidWithAnAmountThatDoesNotCheckOut_IsPendingWithAWarning(string? amountJson)
     {
         var harness = new GatewayHarness();
+        var payment = CheckoutComSamples.Payment("Captured", amountJson);
 
-        var status = await ReadAsync(harness, "Payment Received", CheckoutComSamples.Payment("Captured", amountJson));
+        var status = await ReadAsync(harness, "Payment Received", payment);
 
-        AssertPendingWithAWarning(harness, status);
+        AssertPendingWithAWarning(
+            harness,
+            status,
+            "currency or amount does not check out",
+            CheckoutComSamples.PaymentId);
+        Assert.Contains("Captured", Assert.Single(harness.Logger.Warnings).Message, StringComparison.Ordinal);
     }
 
     /// <summary>A paid payment in a currency the plugin does not know, or in none, is pending with a warning.</summary>
@@ -180,10 +229,15 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_PaidInAnUnknownCurrency_IsPendingWithAWarning(string? currency)
     {
         var harness = new GatewayHarness();
+        var payment = CheckoutComSamples.Payment("Captured", "2500", currency);
 
-        var status = await ReadAsync(harness, "Payment Received", CheckoutComSamples.Payment("Captured", "2500", currency));
+        var status = await ReadAsync(harness, "Payment Received", payment);
 
-        AssertPendingWithAWarning(harness, status);
+        AssertPendingWithAWarning(
+            harness,
+            status,
+            "currency or amount does not check out",
+            CheckoutComSamples.PaymentId);
     }
 
     /// <summary>A paid answer for another payment than the page names is pending with a warning, never paid.</summary>
@@ -191,10 +245,11 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_PaidAnswerForAnotherPayment_IsPendingWithAWarning()
     {
         var harness = new GatewayHarness();
+        var payment = CheckoutComSamples.Payment("Captured", id: "pay_someone_else");
 
-        var status = await ReadAsync(harness, "Payment Received", CheckoutComSamples.Payment("Captured", id: "pay_someone_else"));
+        var status = await ReadAsync(harness, "Payment Received", payment);
 
-        AssertPendingWithAWarning(harness, status);
+        AssertPendingWithAWarning(harness, status, "answer is for another payment", CheckoutComSamples.PaymentId);
     }
 
     /// <summary>A declined answer for another payment is not read as the decline of this one.</summary>
@@ -202,13 +257,16 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_DeclinedAnswerForAnotherPayment_IsPendingWithAWarning()
     {
         var harness = new GatewayHarness();
+        var payment = CheckoutComSamples.Payment("Declined", id: "pay_someone_else");
 
-        var status = await ReadAsync(harness, "Payment Received", CheckoutComSamples.Payment("Declined", id: "pay_someone_else"));
+        var status = await ReadAsync(harness, "Payment Received", payment);
 
-        AssertPendingWithAWarning(harness, status);
+        AssertPendingWithAWarning(harness, status, "answer is for another payment", CheckoutComSamples.PaymentId);
     }
 
-    /// <summary>An answer for another page is pending with a warning, even when it says the page expired or was paid.</summary>
+    /// <summary>
+    /// An answer for another page is pending with a warning, even when it says the page expired or was paid.
+    /// </summary>
     /// <param name="pageStatus">The page status word of the other page.</param>
     [Theory]
     [InlineData("Expired")]
@@ -216,11 +274,12 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_AnswerForAnotherPage_IsPendingWithAWarning(string pageStatus)
     {
         var harness = new GatewayHarness();
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page(pageStatus, id: "hpp_someone_else"));
+        var page = CheckoutComSamples.Page(pageStatus, id: "hpp_someone_else");
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, page);
 
-        var status = await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None);
+        var status = await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default);
 
-        AssertPendingWithAWarning(harness, status);
+        AssertPendingWithAWarning(harness, status, "answer is for another page", CheckoutComSamples.PageId);
         Assert.Single(harness.Handler.Requests);
     }
 
@@ -232,7 +291,7 @@ public sealed class CheckoutComGetStatusTests
 
         var status = await ReadAsync(harness, "Payment Received", paymentId: null);
 
-        AssertPendingWithAWarning(harness, status);
+        AssertPendingWithAWarning(harness, status, "names no payment", CheckoutComSamples.PageId);
         Assert.Single(harness.Handler.Requests);
     }
 
@@ -240,26 +299,38 @@ public sealed class CheckoutComGetStatusTests
     [Fact]
     public async Task GetStatus_UnknownPage_IsDeclined()
     {
-        var harness = new GatewayHarness(new Dictionary<string, string?> { [CheckoutComConfigKeys.ProductionSecretKey] = null });
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, CheckoutComSamples.Error("resource_not_found"));
+        var harness = new GatewayHarness(
+            new Dictionary<string,
+            string?> { [CheckoutComConfigKeys.ProductionSecretKey] = null });
+        var error = CheckoutComSamples.Error("resource_not_found");
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, error);
 
-        var status = await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None);
+        var status = await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default);
 
         Assert.Equal(GatewayPaymentState.Declined, status.State);
         Assert.Null(status.TransactionId);
         Assert.Single(harness.Handler.Requests);
     }
 
-    /// <summary>A page unknown in this mode but known in the other is a setup mistake that is raised, not a payment that never happened.</summary>
+    /// <summary>A page unknown in this mode but known in the other is a setup mistake that is raised.</summary>
     [Fact]
     public async Task GetStatus_PageThatExistsInTheOtherMode_IsRaisedAsAModeMismatch()
     {
         var harness = new GatewayHarness();
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, CheckoutComSamples.Error("resource_not_found"), GatewayHarness.SandboxKey);
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page("Payment Received"), GatewayHarness.ProductionKey);
+        var path = CheckoutComSamples.PagePath();
+        var missing = CheckoutComSamples.Error("resource_not_found");
+        harness.Handler.Reply(HttpMethod.Get, path, HttpStatusCode.NotFound, missing, GatewayHarness.SandboxKey);
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            path,
+            HttpStatusCode.OK,
+            CheckoutComSamples.Page("Payment Received"),
+            GatewayHarness.ProductionKey);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
+            () => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default));
 
+        Assert.Equal(CheckoutComRefusalKind.ModeMismatch, ex.Kind);
         Assert.Contains("production mode", ex.Message, StringComparison.Ordinal);
         Assert.Contains("sandbox mode", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(GatewayHarness.ProductionKey, ex.Message, StringComparison.Ordinal);
@@ -271,28 +342,44 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_PageUnknownInBothModes_IsDeclined()
     {
         var harness = new GatewayHarness();
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, CheckoutComSamples.Error());
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PagePath(),
+            HttpStatusCode.NotFound,
+            CheckoutComSamples.Error());
 
-        var status = await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None);
+        var status = await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default);
 
         Assert.Equal(GatewayPaymentState.Declined, status.State);
         Assert.Equal(2, harness.Handler.Requests.Count);
     }
 
-    /// <summary>When the look under the other mode's key is itself refused, the question is unanswered and it is raised, never read as a decline.</summary>
+    /// <summary>
+    /// When the look under the other mode's key is itself refused, it is raised, never read as a decline.
+    /// </summary>
     [Fact]
     public async Task GetStatus_OtherModeLookRefused_IsRaisedNotDeclined()
     {
         var harness = new GatewayHarness();
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.NotFound, CheckoutComSamples.Error(), GatewayHarness.SandboxKey);
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.Unauthorized, CheckoutComSamples.Error("unauthorized"), GatewayHarness.ProductionKey);
+        var path = CheckoutComSamples.PagePath();
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            path,
+            HttpStatusCode.NotFound,
+            CheckoutComSamples.Error(),
+            GatewayHarness.SandboxKey);
+        var refused = CheckoutComSamples.Error("unauthorized");
+        harness.Handler.Reply(HttpMethod.Get, path, HttpStatusCode.Unauthorized, refused, GatewayHarness.ProductionKey);
 
-        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(() => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default));
 
         Assert.Equal(HttpStatusCode.Unauthorized, ex.Status);
     }
 
-    /// <summary>Every refusal that is not a missing page, and an outage, is raised: none of them says anything about the payment.</summary>
+    /// <summary>
+    /// Every refusal that is not a missing page, and an outage, is raised: none says anything about the payment.
+    /// </summary>
     /// <param name="status">The HTTP status.</param>
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
@@ -307,22 +394,30 @@ public sealed class CheckoutComGetStatusTests
         var harness = new GatewayHarness();
         harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), status, CheckoutComSamples.Error());
 
-        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(() => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default));
 
         Assert.Equal(status, ex.Status);
+        Assert.Equal(CheckoutComFailureKind.Refused, ex.Kind);
     }
 
-    /// <summary>A payment Checkout.com does not know although the page names it is unclear, so it is raised and not read as a decline.</summary>
+    /// <summary>A payment Checkout.com does not know although the page names it is unclear, so it is raised.</summary>
     [Fact]
     public async Task GetStatus_NamedPaymentNotFound_IsRaisedNotDeclined()
     {
         var harness = new GatewayHarness();
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page("Payment Received"));
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.NotFound, CheckoutComSamples.Error());
+        var page = CheckoutComSamples.Page("Payment Received");
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, page);
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            HttpStatusCode.NotFound,
+            CheckoutComSamples.Error());
 
-        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(() => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default));
 
-        Assert.Equal(HttpStatusCode.NotFound, ex.Status);
+        Assert.Equal(CheckoutComFailureKind.NotFound, ex.Kind);
     }
 
     /// <summary>A failure of the payment read is raised.</summary>
@@ -330,10 +425,17 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_PaymentReadFails_IsRaised()
     {
         var harness = new GatewayHarness();
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, CheckoutComSamples.Page("Payment Received"));
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PaymentPath(), HttpStatusCode.ServiceUnavailable, CheckoutComSamples.Error());
+        var page = CheckoutComSamples.Page("Payment Received");
+        var outage = CheckoutComSamples.Error();
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.OK, page);
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            HttpStatusCode.ServiceUnavailable,
+            outage);
 
-        await Assert.ThrowsAsync<CheckoutComApiException>(() => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None));
+        await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default));
     }
 
     /// <summary>An empty or missing order id is refused before any call.</summary>
@@ -345,7 +447,7 @@ public sealed class CheckoutComGetStatusTests
     {
         var harness = new GatewayHarness();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => harness.Gateway.GetStatusAsync(id, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => harness.Gateway.GetStatusAsync(id, default));
 
         Assert.Empty(harness.Handler.Requests);
     }
@@ -355,15 +457,19 @@ public sealed class CheckoutComGetStatusTests
     public async Task GetStatus_NeverLogsAKeyOrABody()
     {
         var harness = new GatewayHarness();
-        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.InternalServerError, CheckoutComSamples.Error());
+        var error = CheckoutComSamples.Error();
+        harness.Handler.Reply(HttpMethod.Get, CheckoutComSamples.PagePath(), HttpStatusCode.InternalServerError, error);
 
-        await Assert.ThrowsAsync<CheckoutComApiException>(() => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, CancellationToken.None));
+        await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default));
 
+        Assert.NotEmpty(harness.Logger.Entries);
         Assert.All(harness.Logger.Entries, entry =>
         {
+            Assert.Equal(LogLevel.Warning, entry.Level);
             Assert.DoesNotContain(GatewayHarness.SandboxKey, entry.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(GatewayHarness.ProductionKey, entry.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("leaky_detail_marker", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(CheckoutComSamples.LeakMarker, entry.Message, StringComparison.Ordinal);
         });
     }
 }

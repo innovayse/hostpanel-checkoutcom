@@ -6,8 +6,8 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 internal static class CheckoutComPaymentStates
 {
     /// <summary>
-    /// Tells whether the payer's money was taken. A payment refunded since is still one that was paid, so it reads as paid
-    /// and a later look never turns a settled invoice back into an unpaid one.
+    /// Tells whether the payer's money was taken. A payment refunded since is still one that was paid, so it reads as
+    /// paid and a later look never turns a settled invoice back into an unpaid one.
     /// </summary>
     /// <param name="status">The parsed payment status.</param>
     /// <returns><see langword="true"/> for captured, paid, partially refunded and refunded.</returns>

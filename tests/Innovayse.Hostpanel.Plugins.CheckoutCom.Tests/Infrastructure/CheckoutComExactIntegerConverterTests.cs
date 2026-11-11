@@ -3,7 +3,9 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Dtos;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Infrastructure;
 
-/// <summary>An amount is read as a whole number of minor units or not at all: it is never rounded and never wraps.</summary>
+/// <summary>
+/// An amount is read as a whole number of minor units or not at all: it is never rounded and never wraps.
+/// </summary>
 public sealed class CheckoutComExactIntegerConverterTests
 {
     /// <summary>Reads the total refunded of a balances object holding one raw JSON token.</summary>
@@ -26,7 +28,10 @@ public sealed class CheckoutComExactIntegerConverterTests
         Assert.Equal(expected, Read(token));
     }
 
-    /// <summary>A fraction, an exponent, a value too big for a long, a string, a boolean, an object, an array and null read as unknown.</summary>
+    /// <summary>
+    /// A fraction, an exponent, a value too big for a long, a string, a boolean, an object, an array and null
+    /// read as unknown.
+    /// </summary>
     /// <param name="token">The token.</param>
     [Theory]
     [InlineData("10.5")]
@@ -44,7 +49,9 @@ public sealed class CheckoutComExactIntegerConverterTests
         Assert.Null(Read(token));
     }
 
-    /// <summary>A negative whole number is read as it is: whether it is acceptable is for the caller to decide.</summary>
+    /// <summary>
+    /// A negative whole number is read as it is: whether it is acceptable is for the caller to decide.
+    /// </summary>
     [Fact]
     public void Read_NegativeNumber_IsKept()
     {

@@ -3,23 +3,31 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Domain;
 
-/// <summary>The API hosts, the account prefix and the check that a payer is only sent to a Checkout.com address.</summary>
+/// <summary>
+/// The API hosts, the account prefix and the check that a payer is only sent to a Checkout.com address.
+/// </summary>
 public sealed class CheckoutComHostsTests
 {
     /// <summary>Without a prefix each mode has its own shared host.</summary>
     [Fact]
     public void ApiBaseAddress_WithoutAPrefix_IsTheSharedHostOfTheMode()
     {
-        Assert.Equal("https://api.sandbox.checkout.com/", CheckoutComHosts.ApiBaseAddress(CheckoutComMode.Sandbox, null).ToString());
-        Assert.Equal("https://api.checkout.com/", CheckoutComHosts.ApiBaseAddress(CheckoutComMode.Production, null).ToString());
+        var sandbox = CheckoutComHosts.ApiBaseAddress(CheckoutComMode.Sandbox, null);
+        var production = CheckoutComHosts.ApiBaseAddress(CheckoutComMode.Production, null);
+
+        Assert.Equal("https://api.sandbox.checkout.com/", sandbox.ToString());
+        Assert.Equal("https://api.checkout.com/", production.ToString());
     }
 
     /// <summary>With a prefix the prefix goes in front of the host of the mode.</summary>
     [Fact]
     public void ApiBaseAddress_WithAPrefix_PutsItInFrontOfTheHost()
     {
-        Assert.Equal("https://abc123.api.sandbox.checkout.com/", CheckoutComHosts.ApiBaseAddress(CheckoutComMode.Sandbox, "abc123").ToString());
-        Assert.Equal("https://abc123.api.checkout.com/", CheckoutComHosts.ApiBaseAddress(CheckoutComMode.Production, "abc123").ToString());
+        var sandbox = CheckoutComHosts.ApiBaseAddress(CheckoutComMode.Sandbox, "abc123");
+        var production = CheckoutComHosts.ApiBaseAddress(CheckoutComMode.Production, "abc123");
+
+        Assert.Equal("https://abc123.api.sandbox.checkout.com/", sandbox.ToString());
+        Assert.Equal("https://abc123.api.checkout.com/", production.ToString());
     }
 
     /// <summary>A prefix that could change the host it is joined to is refused, and so is an undefined mode.</summary>

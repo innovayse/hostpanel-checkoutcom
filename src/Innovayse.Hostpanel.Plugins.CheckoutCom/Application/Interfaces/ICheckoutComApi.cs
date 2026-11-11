@@ -3,17 +3,25 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 
-/// <summary>The calls this plugin makes to Checkout.com. The application layer depends on this port, never on the HTTP client behind it.</summary>
+/// <summary>
+/// The calls this plugin makes to Checkout.com. The application layer depends on this port, never on the HTTP
+/// client behind it.
+/// </summary>
 internal interface ICheckoutComApi
 {
-    /// <summary>Creates a hosted payments page. Checkout.com answers with the page id and the address to send the payer to.</summary>
+    /// <summary>
+    /// Creates a hosted payments page. Checkout.com answers with the page id and the address to send the payer to.
+    /// </summary>
     /// <param name="instruction">The payment to start.</param>
     /// <param name="currency">The currency to charge in.</param>
     /// <param name="settings">The account settings that go into the request.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The created page.</returns>
     Task<CheckoutComPaymentPage> CreatePaymentPageAsync(
-        PaymentInstruction instruction, CheckoutComCurrency currency, CheckoutComPageSettings settings, CancellationToken ct);
+        PaymentInstruction instruction,
+        CheckoutComCurrency currency,
+        CheckoutComPageSettings settings,
+        CancellationToken ct);
 
     /// <summary>Reads a hosted payments page.</summary>
     /// <param name="pageId">The page id.</param>
@@ -37,10 +45,14 @@ internal interface ICheckoutComApi
     /// <param name="paymentId">The payment id.</param>
     /// <param name="amountMinor">The amount to refund, in minor units.</param>
     /// <param name="requestId">
-    /// The id of this refund: sent as the idempotency key, so the same id returns the first answer instead of refunding again,
-    /// and stored as the refund's reference, so a later look can find the refund.
+    /// The id of this refund: sent as the idempotency key, so the same id returns the first answer instead of
+    /// refunding again, and stored as the refund's reference, so a later look can find the refund.
     /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The refund.</returns>
-    Task<CheckoutComRefund> CreateRefundAsync(string paymentId, long amountMinor, string requestId, CancellationToken ct);
+    Task<CheckoutComRefund> CreateRefundAsync(
+        string paymentId,
+        long amountMinor,
+        string requestId,
+        CancellationToken ct);
 }

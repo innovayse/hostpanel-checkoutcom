@@ -2,8 +2,9 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 
 /// <summary>
 /// The status of a payment as the Payments API reports it (<c>Captured</c>, <c>Declined</c> and so on). Read with
-/// <see cref="CheckoutComWire.Parse{TEnum}"/>, which ignores the spaces. Only the statuses the plugin acts on are named; any
-/// other word reads as <see cref="Unknown"/>. Values start at 1.
+/// <see cref="CheckoutComStatusWords.Parse{TEnum}"/>. Only the statuses the plugin names are listed; any other word
+/// reads as <see cref="Unknown"/>. <see cref="Pending"/> and <see cref="Authorized"/> are never tested for: they are
+/// listed as vocabulary, and are treated as not finished like every unlisted status. Values start at 1.
 /// </summary>
 internal enum CheckoutComPaymentStatus
 {

@@ -3,11 +3,20 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure;
 /// <summary>The Checkout.com API paths this plugin calls.</summary>
 internal static class CheckoutComEndpoints
 {
-    /// <summary>The hosted payments pages collection: create a page.</summary>
-    public const string HostedPayments = "/hosted-payments";
+    /// <summary>The path segment of the hosted payments pages collection.</summary>
+    private const string HostedPaymentsSegment = "hosted-payments";
 
-    /// <summary>The payments collection, the root of every payment path.</summary>
-    private const string Payments = "/payments";
+    /// <summary>The path segment of the payments collection.</summary>
+    private const string PaymentsSegment = "payments";
+
+    /// <summary>The path segment of the actions of a payment.</summary>
+    private const string ActionsSegment = "actions";
+
+    /// <summary>The path segment of the refunds of a payment.</summary>
+    private const string RefundsSegment = "refunds";
+
+    /// <summary>The hosted payments pages collection: create a page.</summary>
+    public const string HostedPayments = "/" + HostedPaymentsSegment;
 
     /// <summary>Gets the path of one hosted payments page.</summary>
     /// <param name="pageId">The page id; escaped so it can never change the path.</param>
@@ -22,7 +31,7 @@ internal static class CheckoutComEndpoints
     /// <returns>The path.</returns>
     public static string Payment(string paymentId)
     {
-        return $"{Payments}/{Uri.EscapeDataString(paymentId)}";
+        return $"/{PaymentsSegment}/{Uri.EscapeDataString(paymentId)}";
     }
 
     /// <summary>Gets the path of the actions of one payment.</summary>
@@ -30,7 +39,7 @@ internal static class CheckoutComEndpoints
     /// <returns>The path.</returns>
     public static string Actions(string paymentId)
     {
-        return $"{Payment(paymentId)}/actions";
+        return $"{Payment(paymentId)}/{ActionsSegment}";
     }
 
     /// <summary>Gets the path of the refunds of one payment, for creating one.</summary>
@@ -38,6 +47,6 @@ internal static class CheckoutComEndpoints
     /// <returns>The path.</returns>
     public static string Refunds(string paymentId)
     {
-        return $"{Payment(paymentId)}/refunds";
+        return $"{Payment(paymentId)}/{RefundsSegment}";
     }
 }

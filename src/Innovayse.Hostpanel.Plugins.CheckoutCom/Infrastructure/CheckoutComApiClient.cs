@@ -7,14 +7,15 @@ using Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Dtos;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure;
 
 /// <summary>
-/// Low-level HTTP client for the Checkout.com calls this plugin uses: hosted payments pages, payment details, the actions
-/// list and refunds. It turns every failure into a <see cref="CheckoutComApiException"/> and never logs or reports the secret
-/// key or a response body.
+/// Low-level HTTP client for the Checkout.com calls this plugin uses: hosted payments pages, payment details, the
+/// actions list and refunds. It turns every failure into a <see cref="CheckoutComApiException"/> and never logs or
+/// reports the secret key or a response body.
 /// </summary>
 internal sealed class CheckoutComApiClient : ICheckoutComApi
 {
@@ -27,10 +28,10 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
     /// <summary>The media type of every request and answer.</summary>
     private const string JsonMediaType = "application/json";
 
-    /// <summary>The longest one call to Checkout.com may take before it counts as a transport failure.</summary>
+    /// <summary>The longest one call may take before it counts as a timeout.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>How the JSON answers of Checkout.com are read: property names are given on the wire records.</summary>
+    /// <summary>How the JSON answers are read: property names are given on the wire records.</summary>
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>HTTP client used for every call to Checkout.com.</summary>
@@ -45,12 +46,23 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
     /// <summary>Structured logger; the key and bodies are never logged.</summary>
     private readonly ILogger _logger;
 
+    /// <summary>The clock the timeout of a call runs on.</summary>
+    private readonly TimeProvider _time;
+
     /// <summary>Initializes the client.</summary>
     /// <param name="http">HTTP client used for every call.</param>
-    /// <param name="baseAddress">The API host of the environment, from <see cref="CheckoutComHosts.ApiBaseAddress"/>.</param>
+    /// <param name="baseAddress">
+    /// The API host of the environment, from <see cref="CheckoutComHosts.ApiBaseAddress"/>.
+    /// </param>
     /// <param name="secretKey">The Checkout.com secret key, sandbox or production.</param>
     /// <param name="logger">Structured logger.</param>
-    public CheckoutComApiClient(HttpClient http, Uri baseAddress, string secretKey, ILogger logger)
+    /// <param name="time">The clock the timeout of a call runs on.</param>
+    public CheckoutComApiClient(
+        HttpClient http,
+        Uri baseAddress,
+        string secretKey,
+        ILogger logger,
+        TimeProvider time)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(secretKey);
 
@@ -58,49 +70,67 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
         _baseAddress = baseAddress;
         _secretKey = secretKey;
         _logger = logger;
+        _time = time;
     }
 
     /// <inheritdoc/>
     /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
     public async Task<CheckoutComPaymentPage> CreatePaymentPageAsync(
-        PaymentInstruction instruction, CheckoutComCurrency currency, CheckoutComPageSettings settings, CancellationToken ct)
+        PaymentInstruction instruction,
+        CheckoutComCurrency currency,
+        CheckoutComPageSettings settings,
+        CancellationToken ct)
     {
-        var body = CheckoutComRequests.CreatePaymentPage(instruction, currency, settings);
-        var text = await SendAsync(HttpMethod.Post, CheckoutComEndpoints.HostedPayments, CheckoutComOperations.CreatePaymentPage, body, null, ct);
-        return Read<CheckoutComPaymentPageWire>(text, CheckoutComOperations.CreatePaymentPage).ToDomain();
+        var body = CheckoutComBodies.CreatePaymentPage(instruction, currency, settings);
+        var operation = CheckoutComOperations.CreatePaymentPage;
+        var text = await SendAsync(HttpMethod.Post, CheckoutComEndpoints.HostedPayments, operation, body, null, ct);
+        return Read<CheckoutComPaymentPageWire>(text, operation).ToDomain();
     }
 
     /// <inheritdoc/>
     /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
     public async Task<CheckoutComPaymentPage> GetPaymentPageAsync(string pageId, CancellationToken ct)
     {
-        var text = await SendAsync(HttpMethod.Get, CheckoutComEndpoints.HostedPayment(pageId), CheckoutComOperations.GetPaymentPage, null, null, ct);
-        return Read<CheckoutComPaymentPageWire>(text, CheckoutComOperations.GetPaymentPage).ToDomain();
+        var operation = CheckoutComOperations.GetPaymentPage;
+        var path = CheckoutComEndpoints.HostedPayment(pageId);
+        var text = await SendAsync(HttpMethod.Get, path, operation, null, null, ct);
+        return Read<CheckoutComPaymentPageWire>(text, operation).ToDomain();
     }
 
     /// <inheritdoc/>
     /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
     public async Task<CheckoutComPayment> GetPaymentAsync(string paymentId, CancellationToken ct)
     {
-        var text = await SendAsync(HttpMethod.Get, CheckoutComEndpoints.Payment(paymentId), CheckoutComOperations.GetPayment, null, null, ct);
-        return Read<CheckoutComPaymentWire>(text, CheckoutComOperations.GetPayment).ToDomain();
+        var operation = CheckoutComOperations.GetPayment;
+        var text = await SendAsync(HttpMethod.Get, CheckoutComEndpoints.Payment(paymentId), operation, null, null, ct);
+        return Read<CheckoutComPaymentWire>(text, operation).ToDomain();
     }
 
     /// <inheritdoc/>
     /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
     public async Task<IReadOnlyList<CheckoutComAction>> ListActionsAsync(string paymentId, CancellationToken ct)
     {
-        var text = await SendAsync(HttpMethod.Get, CheckoutComEndpoints.Actions(paymentId), CheckoutComOperations.ListActions, null, null, ct);
-        return Read<List<CheckoutComActionWire>>(text, CheckoutComOperations.ListActions).Select(action => action.ToDomain()).ToList();
+        var operation = CheckoutComOperations.ListActions;
+        var text = await SendAsync(HttpMethod.Get, CheckoutComEndpoints.Actions(paymentId), operation, null, null, ct);
+        return Read<List<CheckoutComActionWire?>>(text, operation)
+            .OfType<CheckoutComActionWire>()
+            .Select(action => action.ToDomain())
+            .ToList();
     }
 
     /// <inheritdoc/>
     /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
-    public async Task<CheckoutComRefund> CreateRefundAsync(string paymentId, long amountMinor, string requestId, CancellationToken ct)
+    public async Task<CheckoutComRefund> CreateRefundAsync(
+        string paymentId,
+        long amountMinor,
+        string requestId,
+        CancellationToken ct)
     {
-        var body = CheckoutComRequests.Refund(amountMinor, requestId);
-        var text = await SendAsync(HttpMethod.Post, CheckoutComEndpoints.Refunds(paymentId), CheckoutComOperations.CreateRefund, body, requestId, ct);
-        return Read<CheckoutComRefundWire>(text, CheckoutComOperations.CreateRefund).ToDomain();
+        var body = CheckoutComBodies.Refund(amountMinor, requestId);
+        var operation = CheckoutComOperations.CreateRefund;
+        var path = CheckoutComEndpoints.Refunds(paymentId);
+        var text = await SendAsync(HttpMethod.Post, path, operation, body, requestId, ct);
+        return Read<CheckoutComRefundWire>(text, operation).ToDomain();
     }
 
     /// <summary>Sends an authorised call and returns the body of a success answer.</summary>
@@ -109,11 +139,20 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
     /// <param name="operation">What is being done, for the error message.</param>
     /// <param name="jsonBody">The JSON body, or <see langword="null"/> for none.</param>
     /// <param name="idempotencyKey">The <c>Cko-Idempotency-Key</c>, or <see langword="null"/> for none.</param>
-    /// <param name="ct">Cancellation token of the caller; a cancellation the caller asked for stays a cancellation.</param>
+    /// <param name="ct">
+    /// Cancellation token of the caller; a cancellation the caller asked for stays a cancellation.
+    /// </param>
     /// <returns>The response body text.</returns>
-    /// <exception cref="CheckoutComApiException">Checkout.com answered with a failure status, or could not be reached in time.</exception>
+    /// <exception cref="CheckoutComApiException">
+    /// Checkout.com answered with a failure status or could not be reached.
+    /// </exception>
     private async Task<string> SendAsync(
-        HttpMethod method, string path, string operation, string? jsonBody, string? idempotencyKey, CancellationToken ct)
+        HttpMethod method,
+        string path,
+        string operation,
+        string? jsonBody,
+        string? idempotencyKey,
+        CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, new Uri(_baseAddress, path));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
@@ -128,12 +167,12 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
             request.Content = new StringContent(jsonBody, Encoding.UTF8, JsonMediaType);
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(RequestTimeout);
+        using var timeout = new CancellationTokenSource(RequestTimeout, _time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
         {
-            using var response = await _http.SendAsync(request, timeout.Token);
-            var text = await response.Content.ReadAsStringAsync(timeout.Token);
+            using var response = await _http.SendAsync(request, linked.Token);
+            var text = await response.Content.ReadAsStringAsync(linked.Token);
             if (response.IsSuccessStatusCode)
             {
                 return text;
@@ -145,16 +184,16 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
         {
             // Only the timeout fired: the caller did not cancel.
             _logger.LogWarning("Checkout.com {Operation} timed out", operation);
-            throw new CheckoutComApiException(operation, null, null, ex);
+            throw new CheckoutComApiException(operation, CheckoutComFailureKind.Timeout, innerException: ex);
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogWarning("Checkout.com {Operation} could not reach Checkout.com: {Reason}", operation, ex.GetType().Name);
-            throw new CheckoutComApiException(operation, null, null, ex);
+            _logger.LogWarning("Checkout.com {Operation} could not be reached: {Reason}", operation, ex.GetType().Name);
+            throw new CheckoutComApiException(operation, CheckoutComFailureKind.Transport, innerException: ex);
         }
     }
 
-    /// <summary>Builds the exception for a failure answer, taking only the error type from the body.</summary>
+    /// <summary>Builds the exception for a failure answer, taking only a bounded error type from the body.</summary>
     /// <param name="operation">What was being done.</param>
     /// <param name="status">The HTTP status.</param>
     /// <param name="text">The response body text; read for the error type and discarded.</param>
@@ -164,15 +203,20 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
         string? errorType = null;
         try
         {
-            errorType = JsonSerializer.Deserialize<CheckoutComErrorWire>(text, JsonOptions)?.ErrorType;
+            errorType = JsonSerializer.Deserialize<CheckoutComErrorWire>(text, JsonOptions)?.Bounded();
         }
         catch (JsonException)
         {
             // An HTML or empty error page: the status alone is reported.
         }
 
-        _logger.LogWarning("Checkout.com {Operation} answered HTTP {Status} {ErrorType}", operation, (int)status, errorType);
-        return new CheckoutComApiException(operation, status, errorType);
+        _logger.LogWarning(
+            "Checkout.com {Operation} answered HTTP {Status} {ErrorType}",
+            operation,
+            (int)status,
+            errorType);
+        var kind = status == HttpStatusCode.NotFound ? CheckoutComFailureKind.NotFound : CheckoutComFailureKind.Refused;
+        return new CheckoutComApiException(operation, kind, status, errorType);
     }
 
     /// <summary>Reads a success body into a wire record.</summary>
@@ -187,11 +231,11 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
         try
         {
             return JsonSerializer.Deserialize<T>(text, JsonOptions)
-                ?? throw new CheckoutComApiException(operation, null, null);
+                ?? throw new CheckoutComApiException(operation, CheckoutComFailureKind.Unreadable);
         }
         catch (JsonException ex)
         {
-            throw new CheckoutComApiException(operation, null, null, ex);
+            throw new CheckoutComApiException(operation, CheckoutComFailureKind.Unreadable, innerException: ex);
         }
     }
 }

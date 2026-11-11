@@ -2,7 +2,9 @@ using System.Text;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 
-/// <summary>Synthetic Checkout.com answers and the paths they are served on. No real id, key or payer data appears here.</summary>
+/// <summary>
+/// Synthetic Checkout.com answers and the paths they are served on. No real id, key or payer data appears here.
+/// </summary>
 internal static class CheckoutComSamples
 {
     /// <summary>The page id every sample uses unless a test says otherwise.</summary>
@@ -16,6 +18,11 @@ internal static class CheckoutComSamples
 
     /// <summary>The redirect address of a sandbox page, which is on a Checkout.com host.</summary>
     public const string RedirectUrl = "https://pay.sandbox.checkout.com/page/hpp_synthetic_1";
+
+    /// <summary>
+    /// A marker that sits in an error body where a secret or payer data could be, to prove it is dropped.
+    /// </summary>
+    public const string LeakMarker = "leaky_detail_marker";
 
     /// <summary>Gets the path of one page.</summary>
     /// <param name="id">The page id.</param>
@@ -73,9 +80,14 @@ internal static class CheckoutComSamples
 
     /// <summary>Builds the answer of a payment read.</summary>
     /// <param name="status">The payment status word.</param>
-    /// <param name="amountJson">The amount as a raw JSON token, so a test can send a fraction, a string or nothing; <see langword="null"/> leaves it out.</param>
+    /// <param name="amountJson">
+    /// The amount as a raw JSON token, so a test can send a fraction, a string or nothing; <see langword="null"/>
+    /// leaves it out.
+    /// </param>
     /// <param name="currency">The currency code; <see langword="null"/> leaves it out.</param>
-    /// <param name="refundedJson">The total refunded as a raw JSON token; <see langword="null"/> leaves the balances out.</param>
+    /// <param name="refundedJson">
+    /// The total refunded as a raw JSON token; <see langword="null"/> leaves the balances out.
+    /// </param>
     /// <param name="id">The payment id the answer carries.</param>
     /// <returns>The JSON body.</returns>
     public static string Payment(
@@ -113,11 +125,14 @@ internal static class CheckoutComSamples
     public static string Action(string id, string type, string? reference, bool approved = true)
     {
         var referenceMember = reference is null ? string.Empty : $", \"reference\": \"{reference}\"";
-        return $"{{ \"id\": \"{id}\", \"type\": \"{type}\", \"approved\": {(approved ? "true" : "false")}{referenceMember} }}";
+        var approval = approved ? "true" : "false";
+        return $"{{ \"id\": \"{id}\", \"type\": \"{type}\", \"approved\": {approval}{referenceMember} }}";
     }
 
     /// <summary>Builds the actions list answer.</summary>
-    /// <param name="actions">The actions, each from <see cref="Action(string, string, string?, bool)"/>.</param>
+    /// <param name="actions">
+    /// The actions, each from <see cref="Action(string, string, string?, bool)"/> or the text <c>null</c>.
+    /// </param>
     /// <returns>The JSON array.</returns>
     public static string Actions(params string[] actions)
     {
@@ -132,11 +147,15 @@ internal static class CheckoutComSamples
         return actionId is null ? "{}" : $"{{ \"action_id\": \"{actionId}\", \"reference\": \"ignored\" }}";
     }
 
-    /// <summary>Builds an error body whose request id and error codes carry a marker, so a test can prove only the error type is ever reported.</summary>
+    /// <summary>
+    /// Builds an error body whose request id and error codes carry a marker, so a test can prove only the error type
+    /// is ever reported.
+    /// </summary>
     /// <param name="errorType">The error type.</param>
     /// <returns>The JSON body.</returns>
     public static string Error(string errorType = "request_invalid")
     {
-        return $"{{ \"request_id\": \"req_synthetic\", \"error_type\": \"{errorType}\", \"error_codes\": [\"leaky_detail_marker\"] }}";
+        return $"{{ \"request_id\": \"req_synthetic\", \"error_type\": \"{errorType}\", " +
+            $"\"error_codes\": [\"{LeakMarker}\"] }}";
     }
 }

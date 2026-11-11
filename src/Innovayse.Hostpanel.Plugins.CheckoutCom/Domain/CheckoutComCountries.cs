@@ -1,6 +1,6 @@
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 
-/// <summary>Checks the country code of the billing address the plugin may send with a payment page.</summary>
+/// <summary>Checks the country code of the billing address sent with a payment page.</summary>
 internal static class CheckoutComCountries
 {
     /// <summary>The length of an ISO 3166-1 alpha-2 country code.</summary>

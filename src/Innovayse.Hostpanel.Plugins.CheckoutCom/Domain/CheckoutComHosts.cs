@@ -14,12 +14,17 @@ internal static class CheckoutComHosts
     /// <summary>The host of the production API without an account prefix.</summary>
     private const string ProductionApiHost = "api." + Domain;
 
-    /// <summary>The longest account prefix accepted; Checkout.com's own prefixes are far shorter.</summary>
+    /// <summary>The longest account prefix accepted; Checkout.com's own prefixes are eight characters.</summary>
     private const int MaxAccountPrefixLength = 32;
 
-    /// <summary>Tells whether an account prefix is safe to put in front of the API host: lower case letters and digits only.</summary>
+    /// <summary>
+    /// Tells whether an account prefix is safe to put in front of the API host: lower case letters and digits only.
+    /// </summary>
     /// <param name="prefix">The prefix as saved.</param>
-    /// <returns><see langword="true"/> for 1 to 32 lower case ASCII letters or digits, which cannot change the host it is joined to.</returns>
+    /// <returns>
+    /// <see langword="true"/> for 1 to 32 lower case ASCII letters or digits, which cannot change the host it
+    /// is joined to.
+    /// </returns>
     public static bool IsValidAccountPrefix(string prefix)
     {
         return prefix.Length is > 0 and <= MaxAccountPrefixLength
@@ -28,7 +33,9 @@ internal static class CheckoutComHosts
 
     /// <summary>Gets the address of the API of one environment.</summary>
     /// <param name="mode">The environment.</param>
-    /// <param name="accountPrefix">The account prefix Checkout.com gave the account, or <see langword="null"/> for the shared host.</param>
+    /// <param name="accountPrefix">
+    /// The prefix of the account in that environment, or <see langword="null"/> for the shared host.
+    /// </param>
     /// <returns>The https base address.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
     /// <exception cref="ArgumentException"><paramref name="accountPrefix"/> is not a valid prefix.</exception>
@@ -47,13 +54,17 @@ internal static class CheckoutComHosts
 
         if (!IsValidAccountPrefix(accountPrefix))
         {
-            throw new ArgumentException("The account prefix must be lower case letters and digits.", nameof(accountPrefix));
+            throw new ArgumentException(
+                "The account prefix must be lower case letters and digits.",
+                nameof(accountPrefix));
         }
 
         return new Uri($"{Uri.UriSchemeHttps}://{accountPrefix}.{host}");
     }
 
-    /// <summary>Tells whether an address is an <c>https</c> URL on <c>checkout.com</c> or one of its subdomains.</summary>
+    /// <summary>
+    /// Tells whether an address is an <c>https</c> URL on <c>checkout.com</c> or one of its subdomains.
+    /// </summary>
     /// <param name="url">The address to check; may be <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when it is a Checkout.com https address.</returns>
     public static bool IsCheckoutHttpsUrl(string? url)
