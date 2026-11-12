@@ -1,0 +1,288 @@
+{
+  "manifestVersion": 2,
+  "id": "checkoutcom",
+  "name": "Checkout.com",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Payments through Checkout.com's hosted payments page, with status reads and refunds that are safe to retry.",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#000000",
+  "tags": [
+    "payments",
+    "checkout",
+    "checkout-com",
+    "cards",
+    "hosted-page"
+  ],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.CheckoutCom.Application.CheckoutComPaymentGateway",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-checkoutcom#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-checkoutcom/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "settings": [
+    {
+      "key": "mode",
+      "label": "setting.mode",
+      "type": "select",
+      "required": true,
+      "default": "sandbox",
+      "description": "setting.mode.help",
+      "options": [
+        {
+          "value": "sandbox",
+          "label": "Sandbox (no real money)"
+        },
+        {
+          "value": "production",
+          "label": "Production (real money)"
+        }
+      ]
+    },
+    {
+      "key": "sandbox_secret_key",
+      "label": "setting.sandboxSecretKey",
+      "type": "secret",
+      "required": false,
+      "description": "setting.sandboxSecretKey.help"
+    },
+    {
+      "key": "production_secret_key",
+      "label": "setting.productionSecretKey",
+      "type": "secret",
+      "required": false,
+      "description": "setting.productionSecretKey.help"
+    },
+    {
+      "key": "currency",
+      "label": "setting.currency",
+      "type": "select",
+      "required": true,
+      "default": "EUR",
+      "description": "setting.currency.help",
+      "options": [
+        {
+          "value": "AED",
+          "label": "AED"
+        },
+        {
+          "value": "AUD",
+          "label": "AUD"
+        },
+        {
+          "value": "BGN",
+          "label": "BGN"
+        },
+        {
+          "value": "BRL",
+          "label": "BRL"
+        },
+        {
+          "value": "CAD",
+          "label": "CAD"
+        },
+        {
+          "value": "CHF",
+          "label": "CHF"
+        },
+        {
+          "value": "CNY",
+          "label": "CNY"
+        },
+        {
+          "value": "CZK",
+          "label": "CZK"
+        },
+        {
+          "value": "DKK",
+          "label": "DKK"
+        },
+        {
+          "value": "EUR",
+          "label": "EUR"
+        },
+        {
+          "value": "GBP",
+          "label": "GBP"
+        },
+        {
+          "value": "HKD",
+          "label": "HKD"
+        },
+        {
+          "value": "HUF",
+          "label": "HUF"
+        },
+        {
+          "value": "ILS",
+          "label": "ILS"
+        },
+        {
+          "value": "INR",
+          "label": "INR"
+        },
+        {
+          "value": "JPY",
+          "label": "JPY"
+        },
+        {
+          "value": "KRW",
+          "label": "KRW"
+        },
+        {
+          "value": "MXN",
+          "label": "MXN"
+        },
+        {
+          "value": "MYR",
+          "label": "MYR"
+        },
+        {
+          "value": "NOK",
+          "label": "NOK"
+        },
+        {
+          "value": "NZD",
+          "label": "NZD"
+        },
+        {
+          "value": "PHP",
+          "label": "PHP"
+        },
+        {
+          "value": "PLN",
+          "label": "PLN"
+        },
+        {
+          "value": "QAR",
+          "label": "QAR"
+        },
+        {
+          "value": "RON",
+          "label": "RON"
+        },
+        {
+          "value": "SAR",
+          "label": "SAR"
+        },
+        {
+          "value": "SEK",
+          "label": "SEK"
+        },
+        {
+          "value": "SGD",
+          "label": "SGD"
+        },
+        {
+          "value": "THB",
+          "label": "THB"
+        },
+        {
+          "value": "TRY",
+          "label": "TRY"
+        },
+        {
+          "value": "USD",
+          "label": "USD"
+        },
+        {
+          "value": "ZAR",
+          "label": "ZAR"
+        }
+      ]
+    },
+    {
+      "key": "sandbox_account_prefix",
+      "label": "setting.sandboxAccountPrefix",
+      "type": "text",
+      "required": false,
+      "description": "setting.sandboxAccountPrefix.help",
+      "placeholder": "a1b2c3d4"
+    },
+    {
+      "key": "production_account_prefix",
+      "label": "setting.productionAccountPrefix",
+      "type": "text",
+      "required": false,
+      "description": "setting.productionAccountPrefix.help",
+      "placeholder": "e5f6a7b8"
+    },
+    {
+      "key": "processing_channel_id",
+      "label": "setting.processingChannelId",
+      "type": "text",
+      "required": false,
+      "description": "setting.processingChannelId.help",
+      "placeholder": "pc_example123"
+    },
+    {
+      "key": "billing_country",
+      "label": "setting.billingCountry",
+      "type": "text",
+      "required": true,
+      "description": "setting.billingCountry.help",
+      "placeholder": "GB"
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.mode": "Mode",
+      "setting.mode.help": "Sandbox uses the sandbox secret key and moves no money. Switch to Production only when the production secret key is saved.",
+      "setting.sandboxSecretKey": "Sandbox secret key",
+      "setting.sandboxSecretKey.help": "The sandbox secret key from the Checkout.com dashboard, starting with sk_sbox_. Used while the mode is Sandbox.",
+      "setting.productionSecretKey": "Production secret key",
+      "setting.productionSecretKey.help": "The production secret key from the Checkout.com dashboard, starting with sk_. Used while the mode is Production. A sandbox key is refused here.",
+      "setting.currency": "Currency",
+      "setting.currency.help": "The one currency this plugin charges in. Invoices in any other currency are not offered Checkout.com.",
+      "setting.processingChannelId": "Processing channel ID",
+      "setting.processingChannelId.help": "Optional. The processing channel, an ID starting with pc_ and made of lower case letters and digits, that payments are made through. Needed when the account has more than one channel.",
+      "setting.billingCountry": "Billing country",
+      "setting.billingCountry.help": "A two letter country code, for example GB. Checkout.com asks for a country when a payment page is created. This one is sent as the billing country of every payer, whatever country the payer is really in. Some payment methods only work with a certain country, so pick the country of most of your clients.",
+      "setting.sandboxAccountPrefix": "Sandbox account prefix",
+      "setting.sandboxAccountPrefix.help": "Optional. The first eight characters of the sandbox client ID, without the cli_ prefix, in lower case. Checkout.com gives each account its own API address, https://{prefix}.api.sandbox.checkout.com. Leave empty to use the shared sandbox address.",
+      "setting.productionAccountPrefix": "Production account prefix",
+      "setting.productionAccountPrefix.help": "Optional. The first eight characters of the production client ID, without the cli_ prefix, in lower case; it differs from the sandbox one. The API address is https://{prefix}.api.checkout.com. Leave empty to use the shared production address."
+    },
+    "ru": {
+      "setting.mode": "Режим",
+      "setting.mode.help": "Режим Sandbox использует тестовый секретный ключ и не двигает деньги. Переключайтесь на Production только после сохранения боевого ключа.",
+      "setting.sandboxSecretKey": "Тестовый секретный ключ",
+      "setting.sandboxSecretKey.help": "Тестовый секретный ключ из панели Checkout.com, начинается с sk_sbox_. Используется в режиме Sandbox.",
+      "setting.productionSecretKey": "Боевой секретный ключ",
+      "setting.productionSecretKey.help": "Боевой секретный ключ из панели Checkout.com, начинается с sk_. Используется в режиме Production. Тестовый ключ здесь не принимается.",
+      "setting.currency": "Валюта",
+      "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи. Счета в другой валюте не получают Checkout.com.",
+      "setting.processingChannelId": "ID канала обработки",
+      "setting.processingChannelId.help": "Необязательно. Канал обработки, ID с префиксом pc_ из строчных букв и цифр, через который проходят платежи. Нужен, если в аккаунте больше одного канала.",
+      "setting.billingCountry": "Страна плательщика",
+      "setting.billingCountry.help": "Двухбуквенный код страны, например GB. Checkout.com запрашивает страну при создании платёжной страницы. Эта страна передаётся как страна плательщика для каждого плательщика, в какой бы стране он ни находился. Некоторые способы оплаты работают только с определённой страной, поэтому выберите страну большинства клиентов.",
+      "setting.sandboxAccountPrefix": "Префикс тестового аккаунта",
+      "setting.sandboxAccountPrefix.help": "Необязательно. Первые восемь символов тестового client ID без префикса cli_, строчными буквами. Checkout.com выдаёт каждому аккаунту свой адрес API, https://{prefix}.api.sandbox.checkout.com. Оставьте пустым, чтобы использовать общий тестовый адрес.",
+      "setting.productionAccountPrefix": "Префикс боевого аккаунта",
+      "setting.productionAccountPrefix.help": "Необязательно. Первые восемь символов боевого client ID без префикса cli_, строчными буквами; он отличается от тестового. Адрес API: https://{prefix}.api.checkout.com. Оставьте пустым, чтобы использовать общий боевой адрес."
+    },
+    "hy": {
+      "setting.mode": "Ռեժիմ",
+      "setting.mode.help": "Sandbox ռեժիմը օգտագործում է փորձնական գաղտնի բանալին և գումար չի տեղափոխում։ Production անցեք միայն իրական բանալին պահելուց հետո։",
+      "setting.sandboxSecretKey": "Փորձնական գաղտնի բանալի",
+      "setting.sandboxSecretKey.help": "Checkout.com վահանակի փորձնական գաղտնի բանալին, սկսվում է sk_sbox_-ով։ Օգտագործվում է Sandbox ռեժիմում։",
+      "setting.productionSecretKey": "Իրական գաղտնի բանալի",
+      "setting.productionSecretKey.help": "Checkout.com վահանակի իրական գաղտնի բանալին, սկսվում է sk_-ով։ Օգտագործվում է Production ռեժիմում։ Փորձնական բանալին այստեղ չի ընդունվում։",
+      "setting.currency": "Արժույթ",
+      "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում։ Այլ արժույթով հաշիվներին Checkout.com չի առաջարկվում։",
+      "setting.processingChannelId": "Մշակման ալիքի ID",
+      "setting.processingChannelId.help": "Կամընտիր։ Մշակման ալիքը՝ pc_-ով սկսվող, փոքրատառ տառերից և թվերից բաղկացած ID, որով կատարվում են վճարումները։ Պետք է, երբ հաշվում մեկից ավելի ալիք կա։",
+      "setting.billingCountry": "Վճարողի երկիր",
+      "setting.billingCountry.help": "Երկտառ երկրի կոդ, օրինակ՝ GB։ Checkout.com-ը վճարման էջ ստեղծելիս երկիր է պահանջում։ Այս երկիրը ուղարկվում է որպես յուրաքանչյուր վճարողի երկիր՝ անկախ այն բանից, թե վճարողն իրականում որ երկրում է։ Որոշ վճարման եղանակներ աշխատում են միայն որոշակի երկրի հետ, ուստի ընտրեք ձեր հաճախորդների մեծ մասի երկիրը։",
+      "setting.sandboxAccountPrefix": "Փորձնական հաշվի նախածանց",
+      "setting.sandboxAccountPrefix.help": "Կամընտիր։ Փորձնական client ID-ի առաջին ութ նիշը՝ առանց cli_ նախածանցի, փոքրատառ։ Checkout.com-ը յուրաքանչյուր հաշվի տալիս է իր API հասցեն՝ https://{prefix}.api.sandbox.checkout.com։ Թողեք դատարկ՝ ընդհանուր փորձնական հասցեն օգտագործելու համար։",
+      "setting.productionAccountPrefix": "Իրական հաշվի նախածանց",
+      "setting.productionAccountPrefix.help": "Կամընտիր։ Իրական client ID-ի առաջին ութ նիշը՝ առանց cli_ նախածանցի, փոքրատառ․ այն տարբերվում է փորձնականից։ API հասցեն՝ https://{prefix}.api.checkout.com։ Թողեք դատարկ՝ ընդհանուր իրական հասցեն օգտագործելու համար։"
+    }
+  }
+}

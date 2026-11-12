@@ -1,3 +1,94 @@
 # Hostpanel Checkout.com plugin
 
-A payment gateway plugin for Hostpanel, owned and published by Innovayse.
+[Hostpanel](https://github.com/innovayse/hostpanel) |
+[Documentation](https://hostpanel.innovayse.com/docs/) |
+[Payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) |
+[Discord](https://discord.gg/NfqTkyTgD)
+
+**Configuration.** The settings are listed below. For how payment gateways are set up and how online payments are confirmed, see the [payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) in the Hostpanel documentation.
+
+A payment gateway plugin for [Hostpanel](https://github.com/innovayse/hostpanel), owned and published by Innovayse. Clients pay an invoice on Checkout.com's own
+hosted payments page; the plugin reports the payment's state to the host and refunds a paid payment on request. It is an external plugin: a separate .NET class
+library that references only the published `Hostpanel.Sdk` package.
+
+- Plugin id: `checkoutcom`, type `Payment`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Target: `net8.0`.
+- API: Checkout.com hosted payments, payments and refunds, on `https://api.sandbox.checkout.com` (sandbox) and `https://api.checkout.com` (production), each optionally behind the account prefix of its environment (see Settings).
+- License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
+
+## What it does
+
+| Host operation | Checkout.com API | Notes |
+|---|---|---|
+| Start a payment | `POST /hosted-payments` | One hosted payments page with the amount as the host's whole number of minor units, the currency, the order number as `reference` and in `metadata`, a description (the invoice text, else the order number), the return address as `success_url`, `cancel_url` and `failure_url`, the billing country from the settings, and the page language as `locale` (see below). The processing channel is sent only when it is set. The payer is redirected to the `redirect` link. Only a `checkout.com` address is ever returned to the host. The return address must be an absolute `https` address and the amount must be above zero. The language of the host's instruction is sent as the `locale` of the page when Checkout.com has a page in it (Arabic, Danish, German, Greek, English, Spanish, Finnish, French, Hindi, Indonesian, Italian, Japanese, Malay, Norwegian Bokmal, Dutch, Portuguese, Swedish, Thai and Vietnamese); any other language, such as Russian or Armenian, and Chinese, which Checkout.com offers in three variants, sends no locale, so the page is in its default language, English (`en-GB`). |
+| Read the status | `GET /hosted-payments/{id}`, then `GET /payments/{payment_id}` | The page is read first. `Payment Pending` and any unknown page status are `Pending`, `Expired` is `Declined`. When the page says `Payment Received` and names a payment, the payment is read. `Captured`, `Paid`, `Partially Refunded` and `Refunded` are `Paid`, with the payment id as transaction id and the amount and currency, which the host compares with the invoice, but only when the answer checks out: the page and the payment are the ones that were asked for, the currency is one the plugin knows, and the amount is a whole number above zero (a fraction, an exponent, a text or a value too large for 64 bits is never rounded and never read). Anything else that says paid is `Pending` and logs a warning, so it credits nothing. `Declined`, `Canceled`, `Expired` and `Voided` are `Declined`; every other status is `Pending`. A status word must equal the spelling Checkout.com documents, case included (`Payment Received`, `Partially Refunded`); the spellings are written out in one table, not derived from the names in the code. Nothing else matches, so a different case (`captured`, `PAID`), a list such as `Voided,Pending`, a word without its spaces or one spelt out letter by letter never reads as a status. The raw status handed to the host is cut to 64 characters. A page id Checkout.com does not know is declined, unless the key of the other environment is saved and knows it: then the plugin raises a mode mismatch refusal, because the page was made in the other environment. Every other refusal (401, 403, 422), a rate limit (429), an outage (5xx), a timeout and an answer that is too large or from another host are raised, never read as a state, so the host asks again. A payment the page names but Checkout.com does not know is raised too. |
+| Refund | `GET` page, `GET` payment, `GET /payments/{id}/actions`, then `POST /payments/{id}/refunds` | Full or partial, only for a payment that was paid. A page Checkout.com does not know under the key of the mode but knows under the other mode's key is refused as a mode mismatch, as it is when the status is read, and one it knows in neither mode is refused as an unknown page. The host's refund id becomes the `Cko-Idempotency-Key` and the `reference` of the refund, digested whole into 46 characters. A retry first reads the total refunded of the payment, which must be a whole number of at least zero or nothing is sent, then looks the reference up among the approved refund actions and answers the id of the refund found, so it cannot refund twice even after Checkout.com has forgotten the idempotency key (it keeps one for 72 hours by default). When the total refunded minus what the host recorded already covers the amount and no refund carries the reference, a retry cannot be told from a new refund and nothing is sent. The answer must name a refund action, or the refund is refused. The overload without a host refund id is refused with `NotSupportedException`, because a retry of it could refund twice; the host calls the other one. |
+
+There is no cancel operation: a hosted payments page nobody pays lapses on Checkout.com's side without a call, so the plugin does not implement `IPaymentCancelPlugin`.
+
+Failures are typed. A call that fails raises `CheckoutComApiException` (kind: timeout, transport, unreadable answer, answer too large, answer from another address, not found, rate limited for 429, server error for 5xx, refused for every other failure status; the message holds the operation, the kind, the HTTP status and a short error type of lower case letters, digits and underscores, up to 64 characters, and nothing else, and the exception keeps no inner exception, so a network error never shows up in a printed exception). An answer is read only up to 1 MiB, whatever its status, and only when it comes from the host that was called: the host's HTTP client follows redirects on its own, so the plugin checks the final address of every answer and refuses one that ended elsewhere or over plain http. A refusal the plugin makes itself raises `CheckoutComRefusalException` (kind: mode mismatch, not paid, no payment on the page, page unknown, answer for another resource, refunded total unreadable, retry ambiguous, missing page, foreign redirect, missing refund id). The refund request carries the idempotency header only when the header is accepted; a refund id that cannot be a header value stops the refund before anything is sent.
+
+Amounts: the host's minor units are sent as they are. The currency list is limited to the two-decimal currencies and the whole-unit yen and won, where the host's minor unit and Checkout.com's are the same.
+
+## Settings
+
+Configured on the Integrations page after installing the plugin.
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `mode` | select: `sandbox`, `production` | yes | Which environment and which secret key are used. An empty value means sandbox; any other value is refused, so a typo cannot reach real money. |
+| `sandbox_secret_key` | secret | for sandbox mode | The sandbox secret key, starting with `sk_sbox_`. Stored encrypted by the host and never logged. |
+| `production_secret_key` | secret | for production mode | The production secret key, starting with `sk_` and not `sk_sbox_`. A key that does not belong to the active mode is refused before any call, and so is a public key. |
+| `currency` | select (32 currencies) | yes | The one currency the plugin charges in. The host offers Checkout.com only for invoices in this currency. While the saved currency is one the plugin cannot charge in, the gateway reports an empty currency code that matches no invoice (it never throws while the host lists gateways), and a payment is refused with a message naming the setting. |
+| `sandbox_account_prefix` | text | no | The first eight characters of the sandbox client ID without `cli_`, in lower case. Checkout.com gives each account its own address, `https://{prefix}.api.sandbox.checkout.com`. Lower case letters and digits only (up to 32); anything else is refused before any call. |
+| `production_account_prefix` | text | no | The same for production, `https://{prefix}.api.checkout.com`. The sandbox and production prefixes differ, so each environment has its own setting, and only the prefix of the active environment is read. |
+| `processing_channel_id` | text | no | Sent as `processing_channel_id` with every payment page. It must be `pc_` followed by lower case letters and digits (64 characters at most), or it is refused before any call. |
+| `billing_country` | text | yes | A two letter country code sent as the billing country of every payer, whatever country the payer is really in. Checkout.com asks for a country when a page is created, so there is no payment without it. Some payment methods only work with one country, so pick the country of most of your clients. |
+
+The key of the inactive mode may stay empty, but when it is saved the plugin uses it for one extra look, to tell a page made in the other environment from one that does not exist. A key is trimmed before it is used. A page that belongs to another Checkout.com account answers 404 under this account's key, exactly like a page that never existed, so it reads as declined; check the account prefix and the key if every payment of a working setup suddenly reads as declined.
+
+## No webhook
+
+The plugin has no webhook route and declares no external origin. The SDK gives a callback no way to settle a payment, so such an endpoint would only cost a call to Checkout.com for every anonymous request and change nothing. Payments settle through `GetStatusAsync`, which the host's reconciliation polls and which always reads Checkout.com's own state.
+
+## What the Checkout.com documentation confirms, and what is still assumed
+
+The plugin follows Checkout.com's published documentation (the Hosted Payments Page, get payment details, get payment actions, refund and idempotency pages, read in November 2026). Nothing has been run against Checkout.com from this repository, because the tests never reach the network.
+
+Confirmed in the documentation:
+
+- `POST /hosted-payments` answers `id` and `_links.redirect.href`, and `GET /hosted-payments/{id}` answers `status` (`Payment Pending`, `Payment Received`, `Expired`) and `payment_id`, which holds the text `undefined` while no payment was received (the plugin reads it only for `Payment Received`).
+- Account hosts are `https://{prefix}.api.checkout.com` and `https://{prefix}.api.sandbox.checkout.com`, the prefix is the first eight characters of the client ID without `cli_`, and the sandbox and production client IDs differ.
+- `GET /payments/{id}` answers `status` (for example `Captured`), a whole-number `amount`, `currency` and `balances.total_refunded`.
+- `GET /payments/{id}/actions` answers a JSON array of actions with `id`, `type` (for example `Refund`), `amount`, `approved` and `reference`.
+- `POST /hosted-payments` takes a `locale` of `ar`, `da-DK`, `de-DE`, `el`, `en-GB`, `es-ES`, `fi-FI`, `fil-PH`, `fr-FR`, `hi-IN`, `id-ID`, `it-IT`, `ja-JP`, `ms-MY`, `nb-NO`, `nl-NL`, `pt-PT`, `sv-SE`, `th-TH`, `vi-VN`, `zh-CN`, `zh-HK` or `zh-TW` (default `en-GB`), and the status words are `Payment Pending`, `Payment Received` and `Expired` for a page, and `Captured`, `Partially Refunded`, `Refunded`, `Voided`, `Declined`, `Canceled`, `Expired` and `Paid` among the payment statuses (all from the published API reference). The plugin never sends `fil-PH`: Filipino has no ISO 639-1 code, which is what the host passes, so it is left out on purpose.
+- `POST /payments/{id}/refunds` answers `action_id` and `reference`, and honours `Cko-Idempotency-Key` for 72 hours by default, saving the answer only for a `2xx`; a concurrent request with the same key answers 409, which the plugin raises.
+
+Still assumed:
+
+- The billing country is enforced on the page request. The documentation lists the country among the details to provide and shows it in the request example, and some payment methods require a given country, but it does not say that a card-only page is refused without one, so the plugin always sends it and makes the setting required.
+- The `reference` of a refund shows on its action in the actions list (the documentation shows it on an authorization action), and a reference may hold at least the 46 characters the plugin sends.
+- The processing channel id is `pc_` followed by lower case letters and digits.
+- A page that belongs to no account of the key answers 404.
+- A paid page reaches `Captured` without a separate capture call, which depends on the capture setting of the account.
+- A whole number of minor units is what Checkout.com expects for every currency on the list, with no extra rule for the two-decimal ones or for yen and won.
+
+## Marketplace listing
+
+The cover and three screenshots are in `screenshots/` and ship in the package, each 1600 by 1000 pixels; their editable SVG sources are in `design/`. Only generic example data is shown.
+
+## Brand assets
+
+The plugin icon, the cover and the screenshots show the official Checkout.com logo, taken as served from the site header of https://www.checkout.com/ (the inline SVG of the navigation bar, loaded in a headless browser). The icon is the version for light backgrounds, exactly as served, including the `width="100%"` and the `class="light-navigation-logo"` the site's own file carries, with only a role and a title added; the cover and the hero use the version for dark backgrounds from the same header, scaled only. The Checkout.com name and logo belong to their owner and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
+
+## Development
+
+Rules for changing this repository are in [rules/](rules/README.md). Build and test in a container with the repository's `.editorconfig`; warnings are errors:
+
+```bash
+dotnet build -p:NuGetAudit=false
+dotnet test --no-build
+```
+
+Releases are made only by a maintainer, as described in [rules/plugin.md](rules/plugin.md).
