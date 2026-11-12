@@ -214,8 +214,10 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
             _logger.LogWarning("Checkout.com {Operation} timed out", operation);
             throw new CheckoutComApiException(operation, CheckoutComFailureKind.Timeout);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
+            // An IOException is a body that broke after the headers had arrived; like a connection that never opened,
+            // it names nothing the message needs, so only the type of the exception is kept.
             _logger.LogWarning("Checkout.com {Operation} could not be reached: {Reason}", operation, ex.GetType().Name);
             throw new CheckoutComApiException(operation, CheckoutComFailureKind.Transport);
         }

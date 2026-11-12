@@ -3,7 +3,8 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 /// <summary>
 /// Maps the language the host asks for to the <c>locale</c> a hosted payments page accepts. Checkout.com accepts a
 /// fixed list of locales (for example <c>de-DE</c>), so a language with no entry here, such as Russian or Armenian,
-/// sends none and the page keeps its default, <c>en-GB</c>.
+/// sends none and the page keeps its default, <c>en-GB</c>. Filipino (<c>fil-PH</c>) is left out on purpose: it has no
+/// ISO 639-1 code, which is what the host passes, so no language the host sends can ask for it.
 /// </summary>
 internal static class CheckoutComLocales
 {

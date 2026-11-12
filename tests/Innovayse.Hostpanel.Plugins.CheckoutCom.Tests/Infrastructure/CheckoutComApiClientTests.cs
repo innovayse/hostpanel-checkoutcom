@@ -351,6 +351,66 @@ public sealed class CheckoutComApiClientTests
         Assert.Equal("Checkout.com get payment could not be reached: HttpRequestException", warning.Message);
     }
 
+    /// <summary>
+    /// A body that breaks after the headers have arrived is a transport failure that keeps neither the cause nor its
+    /// text, in the message, the exception text or the log.
+    /// </summary>
+    [Fact]
+    public async Task Transport_ABodyThatBreaksWhileRead_IsATransportFailure()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.ReplyWith(
+            HttpMethod.Get,
+            CheckoutComSamples.PaymentPath(),
+            new FakeReply(HttpStatusCode.OK, string.Empty, BodyReadFails: true));
+        var logger = new CapturingLogger<CheckoutComApiClientTests>();
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, logger).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
+
+        AssertBodyBreakIsReportedAsTransport(ex, logger, "Checkout.com get payment could not be reached: IOException");
+    }
+
+    /// <summary>A refund whose answer breaks while read is reported the same way, and sent once.</summary>
+    [Fact]
+    public async Task Transport_ARefundBodyThatBreaksWhileRead_IsATransportFailure()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.ReplyWith(
+            HttpMethod.Post,
+            CheckoutComSamples.RefundsPath(),
+            new FakeReply(HttpStatusCode.Accepted, string.Empty, BodyReadFails: true));
+        var logger = new CapturingLogger<CheckoutComApiClientTests>();
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, logger)
+                .CreateRefundAsync(CheckoutComSamples.PaymentId, 500, "hp-key-1", default));
+
+        Assert.Single(handler.Requests);
+        AssertBodyBreakIsReportedAsTransport(
+            ex,
+            logger,
+            "Checkout.com create refund could not be reached: IOException");
+    }
+
+    /// <summary>Checks that a broken body was reported as a bare transport failure.</summary>
+    /// <param name="ex">The exception the client raised.</param>
+    /// <param name="logger">The logger the client wrote to.</param>
+    /// <param name="expectedLog">The one warning that must have been written.</param>
+    private static void AssertBodyBreakIsReportedAsTransport(
+        CheckoutComApiException ex,
+        CapturingLogger<CheckoutComApiClientTests> logger,
+        string expectedLog)
+    {
+        Assert.Equal(CheckoutComFailureKind.Transport, ex.Kind);
+        Assert.Null(ex.InnerException);
+        Assert.DoesNotContain(FailingReadStream.ConnectionDetail, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(FailingReadStream.ConnectionDetail, ex.ToString(), StringComparison.Ordinal);
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Equal(expectedLog, warning.Message);
+        Assert.DoesNotContain(FailingReadStream.ConnectionDetail, warning.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>A call that is not answered within 30 seconds on the clock of the client is a timeout.</summary>
     [Fact]
     public async Task Timeout_ACallNobodyAnswers_IsATimeoutAfterThirtySeconds()

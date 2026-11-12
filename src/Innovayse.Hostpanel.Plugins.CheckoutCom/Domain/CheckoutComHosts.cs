@@ -8,6 +8,9 @@ internal static class CheckoutComHosts
     /// <summary>The registrable domain every Checkout.com address lives under.</summary>
     private const string Domain = "checkout.com";
 
+    /// <summary>The suffix every subdomain of the registrable domain ends with.</summary>
+    private const string SubdomainSuffix = "." + Domain;
+
     /// <summary>The host of the sandbox API without an account prefix.</summary>
     private const string SandboxApiHost = "api.sandbox." + Domain;
 
@@ -71,6 +74,6 @@ internal static class CheckoutComHosts
         return Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && uri.Scheme == Uri.UriSchemeHttps
             && (uri.Host.Equals(Domain, StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith("." + Domain, StringComparison.OrdinalIgnoreCase));
+                || uri.Host.EndsWith(SubdomainSuffix, StringComparison.OrdinalIgnoreCase));
     }
 }
