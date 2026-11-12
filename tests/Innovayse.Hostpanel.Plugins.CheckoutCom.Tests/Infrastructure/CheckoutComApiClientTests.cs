@@ -1,4 +1,5 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
@@ -348,7 +349,7 @@ public sealed class CheckoutComApiClientTests
         Assert.DoesNotContain("connection_marker_secret", ex.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(logger.Warnings);
         Assert.Equal("Checkout.com {Operation} could not be reached: {Reason}", warning.Template);
-        Assert.Equal("Checkout.com get payment could not be reached: HttpRequestException", warning.Message);
+        Assert.Equal("Checkout.com get payment could not be reached: Transport", warning.Message);
     }
 
     /// <summary>
@@ -368,7 +369,7 @@ public sealed class CheckoutComApiClientTests
         var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
             () => ClientOver(handler, logger).GetPaymentAsync(CheckoutComSamples.PaymentId, default));
 
-        AssertBodyBreakIsReportedAsTransport(ex, logger, "Checkout.com get payment could not be reached: IOException");
+        AssertBodyBreakIsReportedAsTransport(ex, logger, "Checkout.com get payment could not be reached: Transport");
     }
 
     /// <summary>A refund whose answer breaks while read is reported the same way, and sent once.</summary>
@@ -390,7 +391,7 @@ public sealed class CheckoutComApiClientTests
         AssertBodyBreakIsReportedAsTransport(
             ex,
             logger,
-            "Checkout.com create refund could not be reached: IOException");
+            "Checkout.com create refund could not be reached: Transport");
     }
 
     /// <summary>Checks that a broken body was reported as a bare transport failure.</summary>
@@ -449,6 +450,18 @@ public sealed class CheckoutComApiClientTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => ClientOver(handler, new()).GetPaymentAsync(CheckoutComSamples.PaymentId, cts.Token));
+    }
+
+    /// <summary>
+    /// The HTTP client the plugin sends on does not follow a redirect, which is the rule a host of 3.7.0 or later keeps
+    /// for the client it gives a payment plugin; the SDK contract check proves it against a local listener.
+    /// </summary>
+    /// <returns>A task that completes when the check has run.</returns>
+    [Fact]
+    public async Task HttpClient_RedirectAnswer_IsNotFollowed()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
     }
 
     /// <summary>A blank key cannot build a client.</summary>

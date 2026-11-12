@@ -12,7 +12,7 @@ hosted payments page; the plugin reports the payment's state to the host and ref
 library that references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `checkoutcom`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: Checkout.com hosted payments, payments and refunds, on `https://api.sandbox.checkout.com` (sandbox) and `https://api.checkout.com` (production), each optionally behind the account prefix of its environment (see Settings).
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
