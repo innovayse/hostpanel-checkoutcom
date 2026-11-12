@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "checkoutcom",
   "name": "Checkout.com",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Payments through Checkout.com's hosted payments page, with status reads and refunds that are safe to retry.",
   "type": "Payment",
