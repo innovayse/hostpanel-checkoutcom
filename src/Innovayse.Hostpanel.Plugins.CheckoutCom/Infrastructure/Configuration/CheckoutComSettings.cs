@@ -124,9 +124,13 @@ internal sealed class CheckoutComSettings
     }
 
     /// <summary>Reads the account settings that go into every payment page request.</summary>
-    /// <returns>The billing country in capitals and the processing channel, which is optional.</returns>
+    /// <returns>
+    /// The billing country in capitals, the processing channel, which is optional, and the payment method lists, which
+    /// are optional too.
+    /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// The billing country is missing or is not a two letter code, or the processing channel is not an id.
+    /// The billing country is missing or is not a two letter code, the processing channel is not an id, or a payment
+    /// method list holds something that is not an id.
     /// </exception>
     public CheckoutComPageSettings PageSettings()
     {
@@ -145,7 +149,22 @@ internal sealed class CheckoutComSettings
                 "must be a processing channel id starting with 'pc_'");
         }
 
-        return new CheckoutComPageSettings(country.ToUpperInvariant(), channel);
+        return new CheckoutComPageSettings(
+            country.ToUpperInvariant(),
+            channel,
+            PaymentMethods(CheckoutComConfigKeys.AllowedPaymentMethods),
+            PaymentMethods(CheckoutComConfigKeys.DisabledPaymentMethods));
+    }
+
+    /// <summary>Reads a payment method list setting.</summary>
+    /// <param name="setting">The setting key.</param>
+    /// <returns>The ids; empty while the setting is empty.</returns>
+    /// <exception cref="InvalidOperationException">The setting holds something that is not a list of ids.</exception>
+    private IReadOnlyList<string> PaymentMethods(string setting)
+    {
+        return CheckoutComPaymentMethods.TryParse(Optional(setting), out var methods)
+            ? methods
+            : throw Invalid(setting, "must be lower case payment method ids separated by commas, such as 'card,ideal'");
     }
 
     /// <summary>Gets the setting key that holds the secret key of a mode.</summary>

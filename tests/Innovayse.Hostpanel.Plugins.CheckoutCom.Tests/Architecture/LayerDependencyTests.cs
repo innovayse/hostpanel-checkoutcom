@@ -61,9 +61,9 @@ public sealed class LayerDependencyTests
     }
 
     /// <summary>
-    /// The entry point composes the layers with the HTTP client and the settings reader only: the wire shapes, the
-    /// failures and the converters of Infrastructure stay behind the port, so the logic that reads an answer lives in
-    /// Application classes that Infrastructure does not touch.
+    /// The entry point composes the layers with the HTTP client and the settings reader only: the wire shapes and the
+    /// converters of Infrastructure stay behind the port, so the logic that reads an answer lives in Application
+    /// classes that Infrastructure does not touch.
     /// </summary>
     [Fact]
     public void EntryPoint_ReachesInfrastructureOnlyForTheClientAndTheSettings()
@@ -73,10 +73,24 @@ public sealed class LayerDependencyTests
         var offences = Offences(
             types,
             Root + ".Infrastructure.Dtos",
-            Root + ".Infrastructure.Exceptions",
             Root + ".Infrastructure.Serialization");
 
         Assert.Empty(offences);
+    }
+
+    /// <summary>
+    /// Every failure exception of the plugin lives in one place, <c>Domain/Exceptions</c>, so Application can name the
+    /// failures it throws and catches without reaching Infrastructure, and Infrastructure holds none.
+    /// </summary>
+    [Fact]
+    public void FailureExceptions_AllLiveInDomainExceptions()
+    {
+        var exceptions = PluginAssembly.GetTypes()
+            .Where(t => IsUnder(t.Namespace, Root) && typeof(Exception).IsAssignableFrom(t))
+            .ToList();
+
+        Assert.NotEmpty(exceptions);
+        Assert.All(exceptions, t => Assert.Equal(Root + ".Domain.Exceptions", t.Namespace));
     }
 
     /// <summary>Infrastructure implements the ports of Application and never reaches back to the entry point.</summary>

@@ -185,4 +185,25 @@ public sealed class CheckoutComStatusWordsTests
     {
         Assert.Equal(expected, CheckoutComPaymentStates.IsDeclined(Enum.Parse<CheckoutComPaymentStatus>(status)));
     }
+
+    /// <summary>An authorized payment reads as authorized, and that is not paid and not declined.</summary>
+    [Fact]
+    public void Parse_Authorized_IsNeitherPaidNorDeclined()
+    {
+        var parsed = CheckoutComStatusWords.Parse("Authorized", CheckoutComPaymentStatus.Unknown);
+
+        Assert.Equal(CheckoutComPaymentStatus.Authorized, parsed);
+        Assert.False(CheckoutComPaymentStates.IsPaid(parsed));
+        Assert.False(CheckoutComPaymentStates.IsDeclined(parsed));
+    }
+
+    /// <summary>The void action type reads as the void, and only in Checkout.com's own spelling.</summary>
+    [Fact]
+    public void Parse_VoidActionType_ReadsOnlyTheExactWord()
+    {
+        var unknown = CheckoutComActionType.Unknown;
+
+        Assert.Equal(CheckoutComActionType.Void, CheckoutComStatusWords.Parse("Void", unknown));
+        Assert.Equal(unknown, CheckoutComStatusWords.Parse("void", unknown));
+    }
 }

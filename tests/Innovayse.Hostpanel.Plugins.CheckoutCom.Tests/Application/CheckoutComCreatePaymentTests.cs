@@ -3,8 +3,8 @@ using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Application;
@@ -326,5 +326,100 @@ public sealed class CheckoutComCreatePaymentTests
         var harness = new GatewayHarness();
 
         await Assert.ThrowsAsync<ArgumentNullException>(() => harness.Gateway.CreatePaymentAsync(null!, default));
+    }
+
+    /// <summary>The payment is captured as soon as it is authorized, whatever the account default is.</summary>
+    [Fact]
+    public async Task Create_AlwaysAsksForCapture()
+    {
+        var harness = new GatewayHarness();
+
+        await StartAsync(harness, CheckoutComSamples.PageCreated());
+
+        using var body = SentBody(harness);
+        Assert.True(body.RootElement.GetProperty("capture").GetBoolean());
+    }
+
+    /// <summary>The e-mail address of the payer, when the host knows it, goes to Checkout.com as the customer.</summary>
+    [Fact]
+    public async Task Create_WithThePayerEmail_SendsItAsTheCustomer()
+    {
+        var harness = new GatewayHarness();
+        var instruction = new PaymentInstruction(
+            "INV-1001", 1050, ReturnUrl, "Hosting", "en", false, null, " payer@example.org ");
+
+        await StartAsync(harness, CheckoutComSamples.PageCreated(), instruction);
+
+        using var body = SentBody(harness);
+        Assert.Equal("payer@example.org", body.RootElement.GetProperty("customer").GetProperty("email").GetString());
+    }
+
+    /// <summary>An address that is missing or cannot be sent as it is leaves the customer out of the request.</summary>
+    /// <param name="email">The address the host gave.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("no-at-sign")]
+    [InlineData("two@@example.org")]
+    [InlineData("white space@example.org")]
+    public async Task Create_WithoutAUsableEmail_LeavesTheCustomerOut(string? email)
+    {
+        var harness = new GatewayHarness();
+        var instruction = new PaymentInstruction("INV-1001", 1050, ReturnUrl, "Hosting", "en", false, null, email);
+
+        await StartAsync(harness, CheckoutComSamples.PageCreated(), instruction);
+
+        using var body = SentBody(harness);
+        Assert.False(body.RootElement.TryGetProperty("customer", out _));
+    }
+
+    /// <summary>The payment method lists of the settings are sent as arrays of ids.</summary>
+    [Fact]
+    public async Task Create_WithPaymentMethodLists_SendsThem()
+    {
+        var harness = new GatewayHarness(
+            new Dictionary<string, string?>
+            {
+                [CheckoutComConfigKeys.AllowedPaymentMethods] = "card, applepay,card",
+                [CheckoutComConfigKeys.DisabledPaymentMethods] = "paypal",
+            });
+
+        await StartAsync(harness, CheckoutComSamples.PageCreated());
+
+        using var body = SentBody(harness);
+        var allowed = body.RootElement.GetProperty("allow_payment_methods").EnumerateArray();
+        Assert.Equal(new[] { "card", "applepay" }, allowed.Select(m => m.GetString()).ToArray());
+        var disabled = body.RootElement.GetProperty("disabled_payment_methods").EnumerateArray();
+        Assert.Equal(new[] { "paypal" }, disabled.Select(m => m.GetString()).ToArray());
+    }
+
+    /// <summary>Without lists the request names no payment method, so the account's own methods apply.</summary>
+    [Fact]
+    public async Task Create_WithoutPaymentMethodLists_SendsNoneOfThem()
+    {
+        var harness = new GatewayHarness();
+
+        await StartAsync(harness, CheckoutComSamples.PageCreated());
+
+        using var body = SentBody(harness);
+        Assert.False(body.RootElement.TryGetProperty("allow_payment_methods", out _));
+        Assert.False(body.RootElement.TryGetProperty("disabled_payment_methods", out _));
+    }
+
+    /// <summary>A list that holds something that is not an id is refused before any call, naming the setting.</summary>
+    /// <param name="key">The setting that holds the list.</param>
+    [Theory]
+    [InlineData("allowed_payment_methods")]
+    [InlineData("disabled_payment_methods")]
+    public async Task Create_WithABadPaymentMethodList_IsRefusedBeforeAnyCall(string key)
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [key] = "card, Not An Id" });
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.CreatePaymentAsync(Instruction(), default));
+
+        Assert.Contains(key, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not An Id", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
     }
 }

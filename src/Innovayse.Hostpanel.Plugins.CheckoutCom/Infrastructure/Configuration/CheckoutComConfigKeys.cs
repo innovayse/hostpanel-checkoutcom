@@ -26,4 +26,10 @@ internal static class CheckoutComConfigKeys
 
     /// <summary>The ISO 3166-1 alpha-2 billing country sent with every payment page.</summary>
     public const string BillingCountry = "billing_country";
+
+    /// <summary>The payment method ids the page may offer, separated by commas; optional.</summary>
+    public const string AllowedPaymentMethods = "allowed_payment_methods";
+
+    /// <summary>The payment method ids the page must not offer, separated by commas; optional.</summary>
+    public const string DisabledPaymentMethods = "disabled_payment_methods";
 }

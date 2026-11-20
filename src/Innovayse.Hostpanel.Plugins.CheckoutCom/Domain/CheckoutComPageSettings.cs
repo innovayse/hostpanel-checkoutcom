@@ -5,4 +5,14 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 /// <param name="ProcessingChannelId">
 /// The processing channel the payment is made through, or <see langword="null"/> to name none.
 /// </param>
-internal sealed record CheckoutComPageSettings(string BillingCountry, string? ProcessingChannelId);
+/// <param name="AllowedPaymentMethods">
+/// The payment method ids the page may offer, as Checkout.com names them; empty for the methods of the account.
+/// </param>
+/// <param name="DisabledPaymentMethods">
+/// The payment method ids the page must not offer; empty for none.
+/// </param>
+internal sealed record CheckoutComPageSettings(
+    string BillingCountry,
+    string? ProcessingChannelId,
+    IReadOnlyList<string> AllowedPaymentMethods,
+    IReadOnlyList<string> DisabledPaymentMethods);

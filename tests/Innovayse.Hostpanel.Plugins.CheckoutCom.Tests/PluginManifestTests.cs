@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
@@ -137,6 +138,8 @@ public sealed class PluginManifestTests
             CheckoutComConfigKeys.SandboxAccountPrefix,
             CheckoutComConfigKeys.ProductionAccountPrefix,
             CheckoutComConfigKeys.ProcessingChannelId,
+            CheckoutComConfigKeys.AllowedPaymentMethods,
+            CheckoutComConfigKeys.DisabledPaymentMethods,
         };
         foreach (var key in optional)
         {
@@ -160,6 +163,8 @@ public sealed class PluginManifestTests
             CheckoutComConfigKeys.ProductionAccountPrefix,
             CheckoutComConfigKeys.ProcessingChannelId,
             CheckoutComConfigKeys.BillingCountry,
+            CheckoutComConfigKeys.AllowedPaymentMethods,
+            CheckoutComConfigKeys.DisabledPaymentMethods,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);
@@ -295,6 +300,32 @@ public sealed class PluginManifestTests
         foreach (var scheme in new[] { "javascript:", "http:", "https:", "data:" })
         {
             Assert.DoesNotContain(scheme, attribute.Value, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>The gateway reports its health, so the Test Connection button makes a real call.</summary>
+    [Fact]
+    public void Gateway_IsAStatusPlugin()
+    {
+        Assert.True(typeof(IPluginStatus).IsAssignableFrom(typeof(CheckoutComPaymentGateway)));
+    }
+
+    /// <summary>
+    /// The labels of the select options are keys of the locales, so a Russian or Armenian administrator reads them in
+    /// their language.
+    /// </summary>
+    [Fact]
+    public void Manifest_OptionLabelsAreLocaleKeys()
+    {
+        var manifest = Load();
+
+        var mode = manifest.GetSettings().Single(s => s.Key == CheckoutComConfigKeys.Mode);
+        foreach (var option in mode.Options)
+        {
+            foreach (var locale in manifest.Locales.Values)
+            {
+                Assert.Contains(option.Label, locale.Keys);
+            }
         }
     }
 }

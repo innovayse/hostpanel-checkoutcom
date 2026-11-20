@@ -20,6 +20,15 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Dtos;
 /// <param name="Billing">The billing details of the page.</param>
 /// <param name="ProcessingChannelId">The processing channel, or <see langword="null"/> to send none.</param>
 /// <param name="Locale">The locale of the page, or <see langword="null"/> to keep its default.</param>
+/// <param name="Capture">
+/// <see langword="true"/>: the payment is captured as soon as it is authorized, whatever the account default, so an
+/// authorized payment never waits for a capture nobody makes.
+/// </param>
+/// <param name="Customer">The payer's details, or <see langword="null"/> when the host knows no e-mail address.</param>
+/// <param name="AllowPaymentMethods">
+/// The payment methods the page may offer, or <see langword="null"/> when none are named.
+/// </param>
+/// <param name="DisabledPaymentMethods">The payment methods the page must not offer, or <see langword="null"/>.</param>
 internal sealed record CheckoutComPaymentPageRequestWire(
     [property: JsonPropertyName("amount")] long Amount,
     [property: JsonPropertyName("currency")] string Currency,
@@ -35,7 +44,17 @@ internal sealed record CheckoutComPaymentPageRequestWire(
     string? ProcessingChannelId,
     [property: JsonPropertyName("locale")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? Locale)
+    string? Locale,
+    [property: JsonPropertyName("capture")] bool Capture,
+    [property: JsonPropertyName("customer")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    CheckoutComCustomerWire? Customer,
+    [property: JsonPropertyName("allow_payment_methods")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? AllowPaymentMethods,
+    [property: JsonPropertyName("disabled_payment_methods")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? DisabledPaymentMethods)
 {
     /// <summary>Builds the request of a payment from the host's instruction and the account settings.</summary>
     /// <param name="instruction">The host's payment instruction.</param>
@@ -61,6 +80,20 @@ internal sealed record CheckoutComPaymentPageRequestWire(
             new CheckoutComPageMetadataWire(instruction.OrderNumber),
             new CheckoutComBillingWire(new CheckoutComBillingAddressWire(settings.BillingCountry)),
             settings.ProcessingChannelId,
-            CheckoutComLocales.FromLanguage(instruction.Language));
+            CheckoutComLocales.FromLanguage(instruction.Language),
+            true,
+            CheckoutComPayerEmails.Normalize(instruction.PayerEmail) is { } email
+                ? new CheckoutComCustomerWire(email)
+                : null,
+            NamedOrNull(settings.AllowedPaymentMethods),
+            NamedOrNull(settings.DisabledPaymentMethods));
+    }
+
+    /// <summary>Keeps a payment method list that names methods and drops one that names none.</summary>
+    /// <param name="methods">The ids of the settings.</param>
+    /// <returns>The list, or <see langword="null"/> when it is empty, so the request leaves the member out.</returns>
+    private static IReadOnlyList<string>? NamedOrNull(IReadOnlyList<string> methods)
+    {
+        return methods.Count == 0 ? null : methods;
     }
 }

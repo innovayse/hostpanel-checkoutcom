@@ -1,9 +1,9 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -651,5 +651,38 @@ public sealed class CheckoutComApiClientTests
         Assert.Null(payment.Id);
         Assert.Null(payment.Status);
         Assert.Null(payment.AmountMinor);
+    }
+
+    /// <summary>A void is sent with the idempotency key header and the same text as its reference.</summary>
+    [Fact]
+    public async Task CreateVoid_SendsTheIdempotencyKeyAndTheReference()
+    {
+        var handler = new FakeHttpMessageHandler();
+        var path = CheckoutComSamples.VoidsPath();
+        handler.Reply(HttpMethod.Post, path, HttpStatusCode.Accepted, CheckoutComSamples.Void());
+
+        var client = ClientOver(handler, new());
+        var voided = await client.CreateVoidAsync(CheckoutComSamples.PaymentId, "hp-key-1", default);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(CheckoutComSamples.VoidsPath(), request.Path);
+        Assert.Equal("hp-key-1", request.Headers["Cko-Idempotency-Key"]);
+        Assert.Contains("\"reference\":\"hp-key-1\"", request.Body, StringComparison.Ordinal);
+        Assert.Equal("act_synthetic_void", voided.ActionId);
+    }
+
+    /// <summary>A void refused by Checkout.com is a typed failure that holds no body of the answer.</summary>
+    [Fact]
+    public async Task CreateVoid_Refused_IsATypedFailureWithoutTheBody()
+    {
+        var handler = new FakeHttpMessageHandler();
+        var path = CheckoutComSamples.VoidsPath();
+        handler.Reply(HttpMethod.Post, path, HttpStatusCode.UnprocessableEntity, CheckoutComSamples.Error());
+
+        var ex = await Assert.ThrowsAsync<CheckoutComApiException>(
+            () => ClientOver(handler, new()).CreateVoidAsync(CheckoutComSamples.PaymentId, "hp-key-1", default));
+
+        Assert.Equal(CheckoutComFailureKind.Refused, ex.Kind);
+        Assert.DoesNotContain(CheckoutComSamples.LeakMarker, ex.Message, StringComparison.Ordinal);
     }
 }

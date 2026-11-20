@@ -27,7 +27,9 @@ internal static class CheckoutComStatusWords
         new KeyValuePair<Enum, string>(CheckoutComPaymentStatus.Canceled, "Canceled"),
         new KeyValuePair<Enum, string>(CheckoutComPaymentStatus.Expired, "Expired"),
         new KeyValuePair<Enum, string>(CheckoutComPaymentStatus.Paid, "Paid"),
+        new KeyValuePair<Enum, string>(CheckoutComPaymentStatus.Authorized, "Authorized"),
         new KeyValuePair<Enum, string>(CheckoutComActionType.Refund, "Refund"),
+        new KeyValuePair<Enum, string>(CheckoutComActionType.Void, "Void"),
     ];
 
     /// <summary>

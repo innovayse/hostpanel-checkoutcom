@@ -1,6 +1,7 @@
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
@@ -8,7 +9,9 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 /// <summary>
 /// Refunds the payment made on a hosted payments page, safe to repeat. It sends nothing unless the page and the payment
 /// are the ones asked for, the payment was paid, and the total refunded can be read; a retry is answered from the
-/// refund already made, and a retry that cannot be told from a new refund is refused. A page that Checkout.com does not
+/// refund already made, and a retry that cannot be told from a new refund is refused. A payment that was authorized
+/// and not captured has nothing to refund, so the whole of it is voided instead, and a retry is answered from the void
+/// already made. A page that Checkout.com does not
 /// know under the key of the mode but knows under the other mode's key is refused as a mode mismatch, which tells the
 /// administrator what to fix.
 /// </summary>
@@ -65,11 +68,14 @@ internal sealed class CheckoutComRefunds
     /// <param name="gatewayOrderId">The payment page id.</param>
     /// <param name="amountMinor">The amount in minor units; above zero.</param>
     /// <param name="requestId">
-    /// The id of the refund: the idempotency key and the reference of the refund action.
+    /// The id of the refund: the idempotency key and the reference of the refund action, or of the void action.
     /// </param>
     /// <param name="alreadyRefundedMinor">What the host has recorded as refunded before this refund.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The id of the refund action; the same one on a repeat under the same request id.</returns>
+    /// <returns>
+    /// The id of the refund action, or of the void action for a payment that was never captured; the same one on a
+    /// repeat under the same request id.
+    /// </returns>
     /// <exception cref="CheckoutComRefusalException">
     /// The page is unknown or made in the other mode, the answer is for another page or payment, the payment is not
     /// paid, the total refunded cannot be read, a retry cannot be told from a new refund, or the refund came back
@@ -99,7 +105,9 @@ internal sealed class CheckoutComRefunds
         var status = CheckoutComStatusWords.Parse(payment.Status, CheckoutComPaymentStatus.Unknown);
         if (!CheckoutComPaymentStates.IsPaid(status))
         {
-            throw Refuse(CheckoutComRefusalKind.NotPaid, NotPaid);
+            var undone = await UndoUncapturedAsync(
+                payment, paymentId, status, requestId, amountMinor, alreadyRefundedMinor, ct);
+            return undone ?? throw Refuse(CheckoutComRefusalKind.NotPaid, NotPaid);
         }
 
         var earlier = await FindEarlierRefundAsync(
@@ -186,13 +194,10 @@ internal sealed class CheckoutComRefunds
         }
 
         var actions = await _client.ListActionsAsync(paymentId, ct);
-        var earlier = actions.FirstOrDefault(a => a.Approved
-            && a.Reference == requestId
-            && CheckoutComStatusWords.Parse(a.Type, CheckoutComActionType.Unknown) == CheckoutComActionType.Refund
-            && !string.IsNullOrEmpty(a.Id));
+        var earlier = EarlierAction(actions, requestId, CheckoutComActionType.Refund);
         if (earlier is not null)
         {
-            return earlier.Id;
+            return earlier;
         }
 
         // Failing closed: the total says this refund, or one of the same size, was made, and refunding again could pay
@@ -203,5 +208,68 @@ internal sealed class CheckoutComRefunds
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Undoes a payment that was never captured. A payment that is still authorized has taken no money, so there is
+    /// nothing to refund: the whole of it is voided. A payment that is already voided is a retry, answered from the
+    /// void that was made under the request id. Anything else is not undone here.
+    /// </summary>
+    /// <param name="payment">The payment as Checkout.com reports it.</param>
+    /// <param name="paymentId">The payment id.</param>
+    /// <param name="status">The parsed status of the payment.</param>
+    /// <param name="requestId">The id of the refund, which is the reference of the void.</param>
+    /// <param name="amountMinor">The amount asked to be refunded.</param>
+    /// <param name="alreadyRefundedMinor">What the host recorded as refunded before this refund.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The id of the void action, or <see langword="null"/> when the payment is not one that is voided: a void takes
+    /// the whole authorization, so a part of it, or a payment in any other state, is left to the caller to refuse.
+    /// </returns>
+    /// <exception cref="CheckoutComRefusalException">The void came back without an id.</exception>
+    private async Task<string?> UndoUncapturedAsync(
+        CheckoutComPayment payment,
+        string paymentId,
+        CheckoutComPaymentStatus status,
+        string requestId,
+        long amountMinor,
+        long alreadyRefundedMinor,
+        CancellationToken ct)
+    {
+        if (status == CheckoutComPaymentStatus.Voided)
+        {
+            var actions = await _client.ListActionsAsync(paymentId, ct);
+            return EarlierAction(actions, requestId, CheckoutComActionType.Void);
+        }
+
+        if (status != CheckoutComPaymentStatus.Authorized
+            || alreadyRefundedMinor != 0
+            || payment.AmountMinor != amountMinor)
+        {
+            return null;
+        }
+
+        var voided = await _client.CreateVoidAsync(paymentId, requestId, ct);
+        if (string.IsNullOrEmpty(voided.ActionId))
+        {
+            _logger.LogWarning("Checkout.com void of payment {PaymentId} came back without a void id", paymentId);
+            throw Refuse(CheckoutComRefusalKind.MissingActionId, NoActionId);
+        }
+
+        return voided.ActionId;
+    }
+
+    /// <summary>Finds the id of an approved action of a type that was made under a request id.</summary>
+    /// <param name="actions">The actions of the payment.</param>
+    /// <param name="requestId">The id of the refund, which is the reference of the action.</param>
+    /// <param name="type">The type of action wanted.</param>
+    /// <returns>The id of the action, or <see langword="null"/> when none matches.</returns>
+    private static string? EarlierAction(
+        IReadOnlyList<CheckoutComAction> actions, string requestId, CheckoutComActionType type)
+    {
+        return actions.FirstOrDefault(a => a.Approved
+            && a.Reference == requestId
+            && CheckoutComStatusWords.Parse(a.Type, CheckoutComActionType.Unknown) == type
+            && !string.IsNullOrEmpty(a.Id))?.Id;
     }
 }

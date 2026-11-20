@@ -3,8 +3,8 @@ using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Application;
@@ -540,5 +540,102 @@ public sealed class CheckoutComRefundTests
         Assert.All(
             harness.Logger.Entries,
             entry => Assert.DoesNotContain(GatewayHarness.SandboxKey, entry.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>Serves a payment that was authorized and never captured, with the page that names it.</summary>
+    /// <param name="harness">The harness.</param>
+    /// <param name="paymentStatus">The payment status word.</param>
+    /// <param name="actions">The actions of the payment.</param>
+    private static void ServeUncaptured(GatewayHarness harness, string paymentStatus, params string[] actions)
+    {
+        ServePaid(harness, paymentStatus);
+        ServeActions(harness, actions);
+        var voided = CheckoutComSamples.Void();
+        harness.Handler.Reply(HttpMethod.Post, CheckoutComSamples.VoidsPath(), HttpStatusCode.Accepted, voided);
+    }
+
+    /// <summary>
+    /// The whole of an authorized payment that was never captured is voided under the host's refund id, which is the
+    /// idempotency key and the reference of the void, and nothing is refunded.
+    /// </summary>
+    [Fact]
+    public async Task Refund_OfAllOfAnAuthorizedPayment_VoidsItUnderTheHostId()
+    {
+        var harness = new GatewayHarness();
+        ServeUncaptured(harness, "Authorized");
+
+        var reference = await harness.Gateway.RefundAsync(Instruction(amountMinor: 2500), default);
+
+        Assert.Equal("act_synthetic_void", reference);
+        var request = Assert.Single(Posts(harness));
+        var expectedId = CheckoutComRequestIds.ForRefund(RefundId);
+        Assert.Equal(CheckoutComSamples.VoidsPath(), request.Path);
+        Assert.Equal(expectedId, request.Headers["Cko-Idempotency-Key"]);
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Equal(expectedId, body.RootElement.GetProperty("reference").GetString());
+    }
+
+    /// <summary>A part of an authorized payment, or a payment already refunded in part, is not voided.</summary>
+    /// <param name="amountMinor">The amount asked.</param>
+    /// <param name="alreadyRefundedMinor">What the host recorded as refunded before.</param>
+    [Theory]
+    [InlineData(500, 0L)]
+    [InlineData(2500, 100L)]
+    public async Task Refund_OfAPartOfAnAuthorizedPayment_IsRefusedAndSendsNothing(
+        long amountMinor, long alreadyRefundedMinor)
+    {
+        var harness = new GatewayHarness();
+        ServeUncaptured(harness, "Authorized");
+
+        var instruction = Instruction(alreadyRefundedMinor: alreadyRefundedMinor, amountMinor: amountMinor);
+        var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
+            () => harness.Gateway.RefundAsync(instruction, default));
+
+        Assert.Equal(CheckoutComRefusalKind.NotPaid, ex.Kind);
+        Assert.Empty(Posts(harness));
+    }
+
+    /// <summary>A retry after the void reached Checkout.com finds the void by its reference and sends nothing.</summary>
+    [Fact]
+    public async Task Refund_RetryOfAVoidCheckoutComHolds_AnswersItAndSendsNothing()
+    {
+        var harness = new GatewayHarness();
+        var reference = CheckoutComRequestIds.ForRefund(RefundId);
+        ServeUncaptured(harness, "Voided", CheckoutComSamples.Action("act_earlier_void", "Void", reference));
+
+        var id = await harness.Gateway.RefundAsync(Instruction(amountMinor: 2500), default);
+
+        Assert.Equal("act_earlier_void", id);
+        Assert.Empty(Posts(harness));
+    }
+
+    /// <summary>A void under another reference is not this refund's void: a voided payment stays refused.</summary>
+    [Fact]
+    public async Task Refund_OfAVoidedPaymentWithoutThisRefundsVoid_IsRefused()
+    {
+        var harness = new GatewayHarness();
+        ServeUncaptured(harness, "Voided", CheckoutComSamples.Action("act_other_void", "Void", "another-reference"));
+
+        var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
+            () => harness.Gateway.RefundAsync(Instruction(amountMinor: 2500), default));
+
+        Assert.Equal(CheckoutComRefusalKind.NotPaid, ex.Kind);
+        Assert.Empty(Posts(harness));
+    }
+
+    /// <summary>A void that comes back without an id is never reported as done.</summary>
+    [Fact]
+    public async Task Refund_VoidWithoutAnId_IsRefused()
+    {
+        var harness = new GatewayHarness();
+        ServePaid(harness, "Authorized");
+        ServeActions(harness);
+        harness.Handler.Reply(
+            HttpMethod.Post, CheckoutComSamples.VoidsPath(), HttpStatusCode.Accepted, CheckoutComSamples.Void(null));
+
+        var ex = await Assert.ThrowsAsync<CheckoutComRefusalException>(
+            () => harness.Gateway.RefundAsync(Instruction(amountMinor: 2500), default));
+
+        Assert.Equal(CheckoutComRefusalKind.MissingActionId, ex.Kind);
     }
 }
