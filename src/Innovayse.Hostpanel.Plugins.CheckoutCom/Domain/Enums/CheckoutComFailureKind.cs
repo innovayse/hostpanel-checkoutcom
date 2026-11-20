@@ -1,4 +1,4 @@
-namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
+namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 
 /// <summary>
 /// How a call to Checkout.com failed. The gateway decides by the kind, never by the text of a message. Values start at

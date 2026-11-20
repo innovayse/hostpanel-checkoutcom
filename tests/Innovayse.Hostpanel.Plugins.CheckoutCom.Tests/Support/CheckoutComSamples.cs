@@ -56,6 +56,14 @@ internal static class CheckoutComSamples
         return $"/payments/{id}/refunds";
     }
 
+    /// <summary>Gets the path of the voids of one payment.</summary>
+    /// <param name="id">The payment id.</param>
+    /// <returns>The path.</returns>
+    public static string VoidsPath(string id = PaymentId)
+    {
+        return $"/payments/{id}/voids";
+    }
+
     /// <summary>Builds the answer of a page create.</summary>
     /// <param name="id">The page id; <see langword="null"/> leaves it out.</param>
     /// <param name="redirect">The redirect address; <see langword="null"/> leaves the link out.</param>
@@ -152,6 +160,14 @@ internal static class CheckoutComSamples
     /// <param name="actionId">The refund action id; <see langword="null"/> leaves it out.</param>
     /// <returns>The JSON body.</returns>
     public static string Refund(string? actionId = "act_synthetic_refund")
+    {
+        return actionId is null ? "{}" : $"{{ \"action_id\": \"{actionId}\", \"reference\": \"ignored\" }}";
+    }
+
+    /// <summary>Builds the answer of a void request.</summary>
+    /// <param name="actionId">The void action id; <see langword="null"/> leaves it out.</param>
+    /// <returns>The JSON body.</returns>
+    public static string Void(string? actionId = "act_synthetic_void")
     {
         return actionId is null ? "{}" : $"{{ \"action_id\": \"{actionId}\", \"reference\": \"ignored\" }}";
     }

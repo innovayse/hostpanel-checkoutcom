@@ -7,9 +7,9 @@ using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure;
@@ -160,6 +160,18 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
         var path = CheckoutComEndpoints.Refunds(paymentId);
         var text = await SendAsync(HttpMethod.Post, path, operation, body, requestId, ct);
         return Read<CheckoutComRefundWire>(text, operation).ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    /// <exception cref="FormatException">The request id is not a valid header value; nothing is sent.</exception>
+    public async Task<CheckoutComVoid> CreateVoidAsync(string paymentId, string requestId, CancellationToken ct)
+    {
+        var body = JsonSerializer.Serialize(new CheckoutComVoidRequestWire(requestId));
+        var operation = CheckoutComOperations.CreateVoid;
+        var path = CheckoutComEndpoints.Voids(paymentId);
+        var text = await SendAsync(HttpMethod.Post, path, operation, body, requestId, ct);
+        return Read<CheckoutComVoidWire>(text, operation).ToDomain();
     }
 
     /// <summary>Sends an authorised call and returns the body of a success answer.</summary>

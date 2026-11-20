@@ -1,6 +1,7 @@
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 

@@ -1,6 +1,6 @@
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 
-namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
+namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 
 /// <summary>
 /// The plugin refused to act, because an answer cannot be trusted or an action cannot be told safe. The message is a

@@ -55,4 +55,14 @@ internal interface ICheckoutComApi
         long amountMinor,
         string requestId,
         CancellationToken ct);
+
+    /// <summary>Voids an authorized payment that was not captured, which gives all of it back.</summary>
+    /// <param name="paymentId">The payment id.</param>
+    /// <param name="requestId">
+    /// The id of this void: sent as the idempotency key, so the same id returns the first answer instead of voiding
+    /// again, and stored as the void's reference, so a later look can find the void.
+    /// </param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The void.</returns>
+    Task<CheckoutComVoid> CreateVoidAsync(string paymentId, string requestId, CancellationToken ct);
 }

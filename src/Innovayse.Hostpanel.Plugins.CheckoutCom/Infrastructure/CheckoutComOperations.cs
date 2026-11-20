@@ -17,4 +17,7 @@ internal static class CheckoutComOperations
 
     /// <summary>Creating a refund.</summary>
     public const string CreateRefund = "create refund";
+
+    /// <summary>Creating a void.</summary>
+    public const string CreateVoid = "create void";
 }

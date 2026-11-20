@@ -6,6 +6,24 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0]
+
+The version in `plugin.json` and the project is 1.1.0. The plugin is still built against `Hostpanel.Sdk` 3.7.0.
+
+### Added
+
+- The payment page asks for capture explicitly (`capture: true`), so an account whose default is to authorize only never leaves a payment authorized and unpaid.
+- The e-mail address of the payer, `PaymentInstruction.PayerEmail`, goes to Checkout.com as `customer.email` when the host knows one and the address can be sent as it is. A missing or odd address is left out, never cut.
+- Payment method control: the new `allowed_payment_methods` and `disabled_payment_methods` settings are comma separated lists of the lower case ids Checkout.com uses, sent as `allow_payment_methods` and `disabled_payment_methods`. A list that holds something that is not an id is refused before any call, naming the setting.
+- Voids. A payment that was authorized and never captured has nothing to refund, so a refund of all of it is made with `POST /payments/{id}/voids` under the host's refund id, which is the idempotency key and the reference of the void. A retry finds the void by its reference and answers it. A part of an uncaptured payment is still refused.
+- `IPluginStatus`: the Test Connection button reads a page that cannot exist with the saved key. A 404 means the key works, a 401 or 403 means Checkout.com rejected it, and a missing or unusable setting is reported by name. The detail never holds a key or a body.
+
+### Changed
+
+- The failure exceptions live in one layer, `Domain/Exceptions`: `CheckoutComApiException` moved there from `Infrastructure/Exceptions`, `CheckoutComRefusalException` moved there from `Domain`, and `CheckoutComFailureKind` moved to `Domain/Enums`. An architecture test keeps every exception of the plugin in that namespace.
+- The labels of the mode select are locale keys in English, Russian and Armenian.
+- `rules/plugin.md` states that the manifest `sdkVersion` is the manifest format version the host accepts and not the version of the SDK package.
+
 ## [1.0.1]
 
 ### Changed

@@ -2,8 +2,8 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 
 /// <summary>
 /// The type of an action on a payment (<c>Authorization</c>, <c>Capture</c>, <c>Refund</c> and so on). Read with
-/// <see cref="CheckoutComStatusWords.Parse{TEnum}"/>. Only the refund is named, because it is the only action the
-/// plugin looks for. Values start at 1.
+/// <see cref="CheckoutComStatusWords.Parse{TEnum}"/>. Only the refund and the void are named, because they are the
+/// only actions the plugin looks for. Values start at 1.
 /// </summary>
 internal enum CheckoutComActionType
 {
@@ -12,4 +12,7 @@ internal enum CheckoutComActionType
 
     /// <summary>Money was sent back to the payer.</summary>
     Refund = 2,
+
+    /// <summary>An authorization was voided before it was captured.</summary>
+    Void = 3,
 }

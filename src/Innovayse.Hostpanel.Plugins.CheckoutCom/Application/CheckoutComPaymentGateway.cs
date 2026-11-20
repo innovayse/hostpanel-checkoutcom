@@ -1,11 +1,14 @@
+using System.Net;
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -13,13 +16,15 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 
 /// <summary>
 /// Checkout.com payment gateway plugin. A payment is a hosted payments page the payer completes on Checkout.com's own
-/// page; the plugin reads its state when the host asks for the status and refunds the payment on request. It has no
+/// page; the plugin reads its state when the host asks for the status and refunds the payment on request, or voids it
+/// when it was authorized and never captured. The check behind the Test Connection button reads a page that cannot
+/// exist, which tells a key Checkout.com refuses from one it accepts. It has no
 /// webhook: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of
-/// <see cref="GetStatusAsync"/>, which always reads Checkout.com's own state. It does not implement
+/// <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads Checkout.com's own state. It does not implement
 /// <see cref="IPaymentCancelPlugin"/>: a hosted payments page that nobody pays lapses on Checkout.com's side without a
 /// call. Configured from the admin Integrations page through the <c>integration:checkoutcom:*</c> settings.
 /// </summary>
-public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlugin
+public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginStatus
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "checkoutcom";
@@ -30,6 +35,12 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// false for every currency in that state, whatever the placeholder is.
     /// </summary>
     private const string NoCurrency = "";
+
+    /// <summary>
+    /// The id of a page that cannot exist, which the connection check asks for: a key Checkout.com accepts is answered
+    /// with a 404 for it, and a key it refuses with a 401.
+    /// </summary>
+    private const string ProbePageId = "hpp_connection_check";
 
     /// <summary>Structured logger, also passed through to the API client.</summary>
     private readonly ILogger<CheckoutComPaymentGateway> _logger;
@@ -161,6 +172,47 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
 
     /// <inheritdoc/>
     /// <remarks>
+    /// The check behind the Test Connection button. A setting that is missing or wrong, or a key Checkout.com refuses
+    /// (401 or 403), is unavailable; the detail names the setting or the environment and never a key or a vendor body.
+    /// A page that does not exist is the answer of a key that works, so it is healthy.
+    /// </remarks>
+    public async Task<PluginStatusReport> GetStatusAsync(CancellationToken ct)
+    {
+        CheckoutComMode mode;
+        ICheckoutComApi client;
+        try
+        {
+            // Everything a payment needs is read here, so the button also catches a setting that would stop one.
+            mode = _settings.Mode();
+            _ = _settings.Currency();
+            _ = _settings.PageSettings();
+            client = CreateClient(mode);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, ex.Message);
+        }
+
+        try
+        {
+            await client.GetPaymentPageAsync(ProbePageId, ct);
+        }
+        catch (CheckoutComApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            return new PluginStatusReport(
+                PluginHealth.Unavailable, $"Checkout.com rejected the secret key for the {mode} environment.");
+        }
+        catch (CheckoutComApiException ex)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, $"Checkout.com could not be asked: {ex.Message}");
+        }
+
+        return new PluginStatusReport(
+            PluginHealth.Healthy, $"Checkout.com accepted the secret key for the {mode} environment.");
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// Refused: a refund without a host refund id cannot be repeated safely, so the returned task is faulted with a
     /// <see cref="NotSupportedException"/>. The host calls
     /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
@@ -178,7 +230,8 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// the refund. A retry first looks the reference up among the actions of the payment and answers the id of the
     /// refund found, so it never refunds twice even after Checkout.com has forgotten the key. When the total refunded
     /// already covers this refund and no action carries the reference, the retry cannot be told from a new refund and
-    /// nothing is sent to Checkout.com.
+    /// nothing is sent to Checkout.com. A payment that was authorized and never captured has no money to send back, so
+    /// a refund of all of it voids it under the same id, and a retry finds that void; a part of it is refused.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
     /// <exception cref="CheckoutComRefusalException">

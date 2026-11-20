@@ -1,7 +1,7 @@
 using System.Net;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 
-namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
+namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 
 /// <summary>
 /// A call to Checkout.com failed: Checkout.com refused it, answered with something unreadable, oversized or from

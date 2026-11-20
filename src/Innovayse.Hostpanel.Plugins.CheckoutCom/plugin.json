@@ -2,9 +2,9 @@
   "manifestVersion": 2,
   "id": "checkoutcom",
   "name": "Checkout.com",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
-  "description": "Payments through Checkout.com's hosted payments page, with status reads and refunds that are safe to retry.",
+  "description": "Payments through Checkout.com's hosted payments page, with status reads, a connection check, payment method control and refunds that are safe to retry.",
   "type": "Payment",
   "category": "Payment Gateways",
   "color": "#000000",
@@ -36,11 +36,11 @@
       "options": [
         {
           "value": "sandbox",
-          "label": "Sandbox (no real money)"
+          "label": "setting.mode.sandbox"
         },
         {
           "value": "production",
-          "label": "Production (real money)"
+          "label": "setting.mode.production"
         }
       ]
     },
@@ -227,11 +227,33 @@
       "required": true,
       "description": "setting.billingCountry.help",
       "placeholder": "GB"
+    },
+    {
+      "key": "allowed_payment_methods",
+      "label": "setting.allowedPaymentMethods",
+      "type": "text",
+      "required": false,
+      "description": "setting.allowedPaymentMethods.help",
+      "placeholder": "card,applepay,googlepay"
+    },
+    {
+      "key": "disabled_payment_methods",
+      "label": "setting.disabledPaymentMethods",
+      "type": "text",
+      "required": false,
+      "description": "setting.disabledPaymentMethods.help",
+      "placeholder": "paypal"
     }
   ],
   "locales": {
     "en": {
       "setting.mode": "Mode",
+      "setting.mode.sandbox": "Sandbox (no real money)",
+      "setting.mode.production": "Production (real money)",
+      "setting.allowedPaymentMethods": "Allowed payment methods",
+      "setting.allowedPaymentMethods.help": "Optional. The payment methods the payment page may offer, as Checkout.com names them, in lower case and separated by commas, for example card,applepay,googlepay. Leave it empty for the methods of your account.",
+      "setting.disabledPaymentMethods": "Disabled payment methods",
+      "setting.disabledPaymentMethods.help": "Optional. The payment methods the payment page must not offer, in lower case and separated by commas, for example paypal. Leave it empty to turn none off.",
       "setting.mode.help": "Sandbox uses the sandbox secret key and moves no money. Switch to Production only when the production secret key is saved.",
       "setting.sandboxSecretKey": "Sandbox secret key",
       "setting.sandboxSecretKey.help": "The sandbox secret key from the Checkout.com dashboard, starting with sk_sbox_. Used while the mode is Sandbox.",
@@ -250,6 +272,12 @@
     },
     "ru": {
       "setting.mode": "Режим",
+      "setting.mode.sandbox": "Sandbox (без реальных денег)",
+      "setting.mode.production": "Боевой режим (реальные деньги)",
+      "setting.allowedPaymentMethods": "Разрешённые способы оплаты",
+      "setting.allowedPaymentMethods.help": "Необязательно. Способы оплаты, которые может предложить платёжная страница, как их называет Checkout.com: строчными буквами через запятую, например card,applepay,googlepay. Оставьте пустым, чтобы использовать способы вашего аккаунта.",
+      "setting.disabledPaymentMethods": "Отключённые способы оплаты",
+      "setting.disabledPaymentMethods.help": "Необязательно. Способы оплаты, которые платёжная страница не должна предлагать: строчными буквами через запятую, например paypal. Оставьте пустым, чтобы ничего не отключать.",
       "setting.mode.help": "Режим Sandbox использует тестовый секретный ключ и не двигает деньги. Переключайтесь на Production только после сохранения боевого ключа.",
       "setting.sandboxSecretKey": "Тестовый секретный ключ",
       "setting.sandboxSecretKey.help": "Тестовый секретный ключ из панели Checkout.com, начинается с sk_sbox_. Используется в режиме Sandbox.",
@@ -268,6 +296,12 @@
     },
     "hy": {
       "setting.mode": "Ռեժիմ",
+      "setting.mode.sandbox": "Sandbox (առանց իրական գումարի)",
+      "setting.mode.production": "Իրական ռեժիմ (իրական գումար)",
+      "setting.allowedPaymentMethods": "Թույլատրված վճարման եղանակներ",
+      "setting.allowedPaymentMethods.help": "Կամընտիր։ Վճարման եղանակները, որոնք կարող է առաջարկել վճարման էջը, ինչպես դրանք անվանում է Checkout.com-ը՝ փոքրատառ և ստորակետերով բաժանված, օրինակ card,applepay,googlepay։ Թողեք դատարկ՝ ձեր հաշվի եղանակների համար։",
+      "setting.disabledPaymentMethods": "Անջատված վճարման եղանակներ",
+      "setting.disabledPaymentMethods.help": "Կամընտիր։ Վճարման եղանակները, որոնք վճարման էջը չպետք է առաջարկի՝ փոքրատառ և ստորակետերով բաժանված, օրինակ paypal։ Թողեք դատարկ՝ ոչինչ չանջատելու համար։",
       "setting.mode.help": "Sandbox ռեժիմը օգտագործում է փորձնական գաղտնի բանալին և գումար չի տեղափոխում։ Production անցեք միայն իրական բանալին պահելուց հետո։",
       "setting.sandboxSecretKey": "Փորձնական գաղտնի բանալի",
       "setting.sandboxSecretKey.help": "Checkout.com վահանակի փորձնական գաղտնի բանալին, սկսվում է sk_sbox_-ով։ Օգտագործվում է Sandbox ռեժիմում։",

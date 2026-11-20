@@ -15,6 +15,9 @@ internal static class CheckoutComEndpoints
     /// <summary>The path segment of the refunds of a payment.</summary>
     private const string RefundsSegment = "refunds";
 
+    /// <summary>The path segment of the voids of a payment.</summary>
+    private const string VoidsSegment = "voids";
+
     /// <summary>The hosted payments pages collection: create a page.</summary>
     public const string HostedPayments = "/" + HostedPaymentsSegment;
 
@@ -48,5 +51,13 @@ internal static class CheckoutComEndpoints
     public static string Refunds(string paymentId)
     {
         return $"{Payment(paymentId)}/{RefundsSegment}";
+    }
+
+    /// <summary>Gets the path of the voids of one payment, for creating one.</summary>
+    /// <param name="paymentId">The payment id; escaped so it can never change the path.</param>
+    /// <returns>The path.</returns>
+    public static string Voids(string paymentId)
+    {
+        return $"{Payment(paymentId)}/{VoidsSegment}";
     }
 }

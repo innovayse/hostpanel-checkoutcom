@@ -1,8 +1,8 @@
 using System.Net;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Exceptions.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 
-namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Infrastructure;
+namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests.Domain;
 
 /// <summary>The message of a failed call: one sentence per kind, and a refusal of a kind that does not exist.</summary>
 public sealed class CheckoutComApiExceptionTests
