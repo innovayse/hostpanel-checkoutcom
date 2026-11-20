@@ -20,7 +20,7 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 /// when it was authorized and never captured. The check behind the Test Connection button reads a page that cannot
 /// exist, which tells a key Checkout.com refuses from one it accepts. It has no
 /// webhook: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of
-/// <see cref="GetStatusAsync"/>, which always reads Checkout.com's own state. It does not implement
+/// <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads Checkout.com's own state. It does not implement
 /// <see cref="IPaymentCancelPlugin"/>: a hosted payments page that nobody pays lapses on Checkout.com's side without a
 /// call. Configured from the admin Integrations page through the <c>integration:checkoutcom:*</c> settings.
 /// </summary>

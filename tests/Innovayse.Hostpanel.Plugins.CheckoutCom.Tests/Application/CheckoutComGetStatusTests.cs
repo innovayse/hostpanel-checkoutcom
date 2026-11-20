@@ -1,7 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
-using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
