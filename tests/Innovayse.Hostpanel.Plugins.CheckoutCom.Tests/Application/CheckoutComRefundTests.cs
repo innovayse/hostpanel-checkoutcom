@@ -505,16 +505,18 @@ public sealed class CheckoutComRefundTests
     }
 
     /// <summary>
-    /// The overload without a host refund id is refused, because a retry of it could refund twice, and nothing is sent.
+    /// The overload without a host refund id is the default of the SDK, which refuses it because a retry of it could
+    /// refund twice, and nothing is sent.
     /// </summary>
     [Fact]
     public async Task Refund_WithoutAHostId_IsRefused()
     {
         var harness = new GatewayHarness();
         Serve(harness);
+        IPaymentPlugin plugin = harness.Gateway;
 
         await Assert.ThrowsAsync<NotSupportedException>(
-            () => harness.Gateway.RefundAsync(CheckoutComSamples.PageId, 500, default));
+            () => plugin.RefundAsync(CheckoutComSamples.PageId, 500, default));
 
         Assert.Empty(harness.Handler.Requests);
     }
