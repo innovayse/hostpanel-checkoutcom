@@ -6,6 +6,15 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Changed
+
+- `minHostVersion` is now 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0. The plugin no longer overrides the old `RefundAsync(string, long, CancellationToken)`, which only the SDK 3.11.0 gives a default body. On a host with an older SDK that member is abstract, so the plugin would fail to load.
+- The plugin is built on `Hostpanel.Sdk` 3.11.0.
+- The overload of `RefundAsync` that carries no refund id is no longer overridden. The SDK's default refuses it with `NotSupportedException`, as the plugin did, so the behaviour for the host is the same.
+- Checkout.com takes a whole number of minor units, as the host does, so the plugin has no minor unit table or decimal text conversion to replace with the SDK's `PluginMoney`. The list of currencies it offers stays in the plugin.
+
 ## [1.1.0]
 
 The version in `plugin.json` and the project is 1.1.0. The plugin is still built against `Hostpanel.Sdk` 3.7.0.

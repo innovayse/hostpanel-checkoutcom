@@ -213,19 +213,6 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Refused: a refund without a host refund id cannot be repeated safely, so the returned task is faulted with a
-    /// <see cref="NotSupportedException"/>. The host calls
-    /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
-    /// </remarks>
-    /// <exception cref="NotSupportedException">Always, through the returned task.</exception>
-    public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
-    {
-        return Task.FromException<string>(new NotSupportedException(
-            "A Checkout.com refund needs the host's refund id, so a retry cannot refund twice."));
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
     /// The host's <see cref="RefundInstruction.RefundId"/> becomes the <c>Cko-Idempotency-Key</c> and the reference of
     /// the refund. A retry first looks the reference up among the actions of the payment and answers the id of the
     /// refund found, so it never refunds twice even after Checkout.com has forgotten the key. When the total refunded
