@@ -24,7 +24,7 @@ internal static class CheckoutComConfigKeys
     /// <summary>The processing channel id sent with every payment page; optional.</summary>
     public const string ProcessingChannelId = "processing_channel_id";
 
-    /// <summary>The ISO 3166-1 alpha-2 billing country sent with every payment page.</summary>
+    /// <summary>The ISO 3166-1 alpha-2 billing country sent for a payer the host knows no country for.</summary>
     public const string BillingCountry = "billing_country";
 
     /// <summary>The payment method ids the page may offer, separated by commas; optional.</summary>

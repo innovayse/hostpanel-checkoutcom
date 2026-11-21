@@ -13,4 +13,15 @@ internal static class CheckoutComCountries
     {
         return code.Length == Alpha2Length && code.All(char.IsAsciiLetter);
     }
+
+    /// <summary>Takes the billing country the host gave, or nothing when it cannot be sent as it is.</summary>
+    /// <param name="code">The code the host gave, or <see langword="null"/> when it knows none.</param>
+    /// <returns>
+    /// The code in capitals, or <see langword="null"/> when it is missing or is not two ASCII letters.
+    /// </returns>
+    public static string? Normalize(string? code)
+    {
+        var trimmed = code?.Trim();
+        return trimmed is not null && IsAlpha2(trimmed) ? trimmed.ToUpperInvariant() : null;
+    }
 }

@@ -6,6 +6,17 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0]
+
+### Changed
+
+- The billing country sent with a payment is now the country of the client, `PaymentInstruction.BillingCountry`, when the host knows one and it is two letters. The `billing_country` setting is only the fallback for a client the host knows no country for, so it stays required and its label and help in English, Russian and Armenian now say so. A client country that is not two letters is ignored and the setting is used.
+
+### Not changed
+
+- Refunds still find the payment through the payment page. The refund instruction carries the payment id but not the order number, so the plugin cannot prove that a payment read by that id belongs to the order being refunded.
+- The payer name, phone, tax number and invoice lines are not sent, and the plugin has no webhook yet. The public documentation read for this release does not confirm those fields on the hosted payments request, nor the webhook event fields the plugin would rely on.
+
 ## [1.2.0]
 
 ### Changed
