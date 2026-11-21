@@ -78,14 +78,52 @@ public sealed class CheckoutComCreatePaymentTests
         Assert.Equal("INV-1001", root.GetProperty("metadata").GetProperty("orderNumber").GetString());
     }
 
-    /// <summary>The billing country the page request needs is always sent, in capitals.</summary>
+    /// <summary>A client the host knows no country for gets the country of the settings, in capitals.</summary>
     [Fact]
-    public async Task Create_AlwaysSendsTheBillingCountry()
+    public async Task Create_WithoutAClientCountry_SendsTheSettingsCountry()
     {
         var harness = new GatewayHarness(
             new Dictionary<string, string?> { [CheckoutComConfigKeys.BillingCountry] = "gb" });
 
         await StartAsync(harness, CheckoutComSamples.PageCreated());
+
+        using var body = SentBody(harness);
+        var country = body.RootElement.GetProperty("billing").GetProperty("address").GetProperty("country");
+        Assert.Equal("GB", country.GetString());
+    }
+
+    /// <summary>The country of the client the host gives wins over the one of the settings, in capitals.</summary>
+    [Fact]
+    public async Task Create_WithAClientCountry_SendsTheClientCountry()
+    {
+        var harness = new GatewayHarness(
+            new Dictionary<string, string?> { [CheckoutComConfigKeys.BillingCountry] = "gb" });
+
+        await StartAsync(
+            harness,
+            CheckoutComSamples.PageCreated(),
+            Instruction() with { BillingCountry = "am" });
+
+        using var body = SentBody(harness);
+        var country = body.RootElement.GetProperty("billing").GetProperty("address").GetProperty("country");
+        Assert.Equal("AM", country.GetString());
+    }
+
+    /// <summary>A client country that is not a two letter code is not sent: the country of the settings is.</summary>
+    /// <param name="clientCountry">The country the host gave.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("ARM")]
+    [InlineData("A1")]
+    public async Task Create_WithAnInvalidClientCountry_SendsTheSettingsCountry(string clientCountry)
+    {
+        var harness = new GatewayHarness(
+            new Dictionary<string, string?> { [CheckoutComConfigKeys.BillingCountry] = "gb" });
+
+        await StartAsync(
+            harness,
+            CheckoutComSamples.PageCreated(),
+            Instruction() with { BillingCountry = clientCountry });
 
         using var body = SentBody(harness);
         var country = body.RootElement.GetProperty("billing").GetProperty("address").GetProperty("country");

@@ -28,4 +28,28 @@ public sealed class CheckoutComCountriesTests
     {
         Assert.False(CheckoutComCountries.IsAlpha2(code));
     }
+
+    /// <summary>A valid code comes back trimmed and in capitals.</summary>
+    /// <param name="code">The code the host gave.</param>
+    /// <param name="expected">The code that is sent.</param>
+    [Theory]
+    [InlineData("am", "AM")]
+    [InlineData(" Gb ", "GB")]
+    public void Normalize_ValidCode_IsTrimmedAndCapitalised(string code, string expected)
+    {
+        Assert.Equal(expected, CheckoutComCountries.Normalize(code));
+    }
+
+    /// <summary>A missing or malformed code is left out, never repaired.</summary>
+    /// <param name="code">The text.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("GBR")]
+    [InlineData("G1")]
+    public void Normalize_MissingOrMalformed_IsNull(string? code)
+    {
+        Assert.Null(CheckoutComCountries.Normalize(code));
+    }
 }

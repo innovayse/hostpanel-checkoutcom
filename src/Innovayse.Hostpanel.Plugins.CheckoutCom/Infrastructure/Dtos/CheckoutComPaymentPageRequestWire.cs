@@ -56,7 +56,10 @@ internal sealed record CheckoutComPaymentPageRequestWire(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? DisabledPaymentMethods)
 {
-    /// <summary>Builds the request of a payment from the host's instruction and the account settings.</summary>
+    /// <summary>
+    /// Builds the request of a payment from the host's instruction and the account settings. The billing country is the
+    /// client's own when the host knows a valid one, and the fallback of the settings otherwise.
+    /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>
     /// <param name="settings">The account settings that go into the request.</param>
@@ -78,7 +81,8 @@ internal sealed record CheckoutComPaymentPageRequestWire(
             instruction.ReturnUrl,
             instruction.ReturnUrl,
             new CheckoutComPageMetadataWire(instruction.OrderNumber),
-            new CheckoutComBillingWire(new CheckoutComBillingAddressWire(settings.BillingCountry)),
+            new CheckoutComBillingWire(new CheckoutComBillingAddressWire(
+                CheckoutComCountries.Normalize(instruction.BillingCountry) ?? settings.BillingCountry)),
             settings.ProcessingChannelId,
             CheckoutComLocales.FromLanguage(instruction.Language),
             true,
