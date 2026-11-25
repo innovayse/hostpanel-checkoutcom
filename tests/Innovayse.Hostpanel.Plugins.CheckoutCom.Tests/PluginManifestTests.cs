@@ -1,6 +1,6 @@
+using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
@@ -16,11 +16,8 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Tests;
 /// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
 public sealed class PluginManifestTests
 {
-    /// <summary>The SVG namespace every plugin icon is in.</summary>
-    private const string SvgNamespace = "http://www.w3.org/2000/svg";
-
-    /// <summary>The XML namespace of namespace declarations, whose values may name addresses.</summary>
-    private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+    /// <summary>The eight bytes every PNG file starts with.</summary>
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>
     /// Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.
@@ -245,62 +242,32 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships and
-    /// is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
+    /// The manifest names an icon inside the package and a hex colour for the fallback block, and the icon file ships
+    /// and is Checkout.com's official app icon: a square PNG (the PNG signature and an <c>IHDR</c> chunk with equal
+    /// sides of at least 32 pixels) of at most 256 KiB, so it stays readable at small sizes and on dark backgrounds,
+    /// never a wide wordmark.
     /// </summary>
     [Fact]
-    public void Manifest_IconIsAPlainSvgInsideThePackage()
+    public void Manifest_IconIsTheOfficialSquarePngAppIconInsideThePackage()
     {
         using var manifest = JsonDocument.Parse(File.ReadAllText(RepositoryFiles.BuiltManifestPath()));
         var icon = manifest.RootElement.GetProperty("icon").GetString() ?? string.Empty;
 
-        Assert.Equal("assets/icon.svg", icon);
+        Assert.Equal("assets/icon.png", icon);
         Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString() ?? string.Empty);
 
         var path = Path.Combine(AppContext.BaseDirectory, icon);
         Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
 
-        // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = XDocument.Load(path).Root ?? throw new InvalidOperationException("The icon has no root.");
-        Assert.Equal("svg", root.Name.LocalName);
-        Assert.Equal(SvgNamespace, root.Name.NamespaceName);
+        var bytes = File.ReadAllBytes(path);
+        Assert.True(bytes.AsSpan().StartsWith(PngSignature), "The icon must be a PNG.");
+        Assert.True(bytes.Length <= 256 * 1024, "The icon may be at most 256 KiB.");
 
-        var forbidden = new[]
-        {
-            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
-        };
-        foreach (var element in root.DescendantsAndSelf())
-        {
-            Assert.DoesNotContain(element.Name.LocalName, forbidden);
-            foreach (var attribute in element.Attributes())
-            {
-                AssertAttributeIsInert(attribute);
-            }
-        }
-    }
-
-    /// <summary>Asserts that an attribute of the icon is no event handler, link or address.</summary>
-    /// <param name="attribute">The attribute.</param>
-    private static void AssertAttributeIsInert(XAttribute attribute)
-    {
-        var name = attribute.Name.LocalName;
-        Assert.False(
-            name.StartsWith("on", StringComparison.OrdinalIgnoreCase),
-            $"Event handler {name} is not allowed.");
-        if (name.Equals("href", StringComparison.OrdinalIgnoreCase))
-        {
-            Assert.StartsWith("#", attribute.Value, StringComparison.Ordinal);
-        }
-
-        if (name == "xmlns" || attribute.Name.NamespaceName == XmlnsNamespace)
-        {
-            return;
-        }
-
-        foreach (var scheme in new[] { "javascript:", "http:", "https:", "data:" })
-        {
-            Assert.DoesNotContain(scheme, attribute.Value, StringComparison.OrdinalIgnoreCase);
-        }
+        // The IHDR chunk follows the signature; its width and height are big-endian integers at bytes 16 to 23.
+        var width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
+        var height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
+        Assert.Equal(width, height);
+        Assert.True(width >= 32, "The icon must be at least 32 pixels on a side.");
     }
 
     /// <summary>The gateway reports its health, so the Test Connection button makes a real call.</summary>
