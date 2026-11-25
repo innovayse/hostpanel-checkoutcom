@@ -89,7 +89,7 @@ The cover and three screenshots are in `screenshots/` and ship in the package, e
 
 ## Brand assets
 
-The plugin icon, the cover and the screenshots show the official Checkout.com logo, taken as served from the site header of https://www.checkout.com/ (the inline SVG of the navigation bar, loaded in a headless browser). The icon is the version for light backgrounds, exactly as served, including the `width="100%"` and the `class="light-navigation-logo"` the site's own file carries, with only a role and a title added; the cover and the hero use the version for dark backgrounds from the same header, scaled only. The Checkout.com name and logo belong to their owner and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
+The plugin icon is the official square Checkout.com app icon, a PNG taken from the Checkout.com website and used unaltered. The cover and the screenshots show the official Checkout.com logo, taken as served from the site header of https://www.checkout.com/ (the inline SVG of the navigation bar, loaded in a headless browser): the version for dark backgrounds on the cover and the hero, scaled only. The Checkout.com name and logo belong to their owner and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
 
 ## Development
 
