@@ -86,6 +86,28 @@ internal static class CheckoutComSamples
         return $"{{ \"id\": \"{id}\", \"status\": \"{status}\"{payment} }}";
     }
 
+    /// <summary>
+    /// Builds the answer of a page read as the documented get-page response writes it, with the amount, currency,
+    /// reference and redirect link (https://www.checkout.com/docs/payments/accept-payments/accept-a-payment-on-a-hosted-page/manage-your-hosted-payments-page).
+    /// </summary>
+    /// <param name="status">The page status word.</param>
+    /// <param name="amountJson">The amount as a raw JSON token.</param>
+    /// <param name="currency">The currency code.</param>
+    /// <param name="reference">The reference the page was created with.</param>
+    /// <param name="id">The page id the answer carries.</param>
+    /// <returns>The JSON body.</returns>
+    public static string FullPage(
+        string status,
+        string amountJson = "1050",
+        string currency = "EUR",
+        string reference = "INV-1001",
+        string id = PageId)
+    {
+        return $"{{ \"id\": \"{id}\", \"status\": \"{status}\", \"amount\": {amountJson}, "
+            + $"\"currency\": \"{currency}\", \"reference\": \"{reference}\", "
+            + $"\"_links\": {{ \"redirect\": {{ \"href\": \"{RedirectUrl}\" }} }} }}";
+    }
+
     /// <summary>Builds the answer of a payment read.</summary>
     /// <param name="status">The payment status word.</param>
     /// <param name="amountJson">

@@ -53,19 +53,23 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest declares no routes and no capabilities, and the gateway implements no endpoint interface: the SDK
-    /// gives a callback no way to settle a payment, so settlement is the host's polling of the status.
+    /// The manifest declares the endpoints capability and one public POST callback, <c>/webhook</c>, and no client or
+    /// admin routes; the gateway implements the endpoint interface that route needs.
     /// </summary>
     [Fact]
-    public void Manifest_DeclaresNoRoutesAndNoCapabilities()
+    public void Manifest_DeclaresTheWebhookCallbackOnly()
     {
         var manifest = Load();
 
-        Assert.Empty(manifest.Capabilities);
-        Assert.Empty(manifest.Api.Callbacks);
+        Assert.Equal(new[] { PluginCapabilities.Endpoints }, manifest.Capabilities.ToArray());
+        var callback = Assert.Single(manifest.Api.Callbacks);
+        Assert.Equal(PluginRouteMethod.Post, callback.Method);
+        Assert.Equal("/webhook", callback.Path);
+        Assert.Null(callback.Permission);
+        Assert.Empty(manifest.Api.CallbackProblems());
         Assert.Empty(manifest.Api.Client);
         Assert.Empty(manifest.Api.Admin);
-        Assert.False(typeof(IPluginEndpoints).IsAssignableFrom(typeof(CheckoutComPaymentGateway)));
+        Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(CheckoutComPaymentGateway)));
     }
 
     /// <summary>The gateway claims no cancel capability: a payments page nobody pays lapses by itself.</summary>
@@ -155,6 +159,8 @@ public sealed class PluginManifestTests
             CheckoutComConfigKeys.Mode,
             CheckoutComConfigKeys.SandboxSecretKey,
             CheckoutComConfigKeys.ProductionSecretKey,
+            CheckoutComConfigKeys.SandboxWebhookSecret,
+            CheckoutComConfigKeys.ProductionWebhookSecret,
             CheckoutComConfigKeys.Currency,
             CheckoutComConfigKeys.SandboxAccountPrefix,
             CheckoutComConfigKeys.ProductionAccountPrefix,

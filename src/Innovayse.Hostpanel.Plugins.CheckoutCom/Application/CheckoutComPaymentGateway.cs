@@ -1,8 +1,10 @@
 using System.Net;
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
+using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
@@ -18,13 +20,15 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 /// Checkout.com payment gateway plugin. A payment is a hosted payments page the payer completes on Checkout.com's own
 /// page; the plugin reads its state when the host asks for the status and refunds the payment on request, or voids it
 /// when it was authorized and never captured. The check behind the Test Connection button reads a page that cannot
-/// exist, which tells a key Checkout.com refuses from one it accepts. It has no
-/// webhook: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of
-/// <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads Checkout.com's own state. It does not implement
+/// exist, which tells a key Checkout.com refuses from one it accepts. Settlement is the host's polling of
+/// <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads Checkout.com's own state; the one
+/// callback route is a webhook that only asks the host to read an order sooner, see
+/// <see cref="CheckoutComWebhookEndpoint"/>. A retried creation reuses the page still open for the order, see
+/// <see cref="CheckoutComPageCreation"/>. It does not implement
 /// <see cref="IPaymentCancelPlugin"/>: a hosted payments page that nobody pays lapses on Checkout.com's side without a
 /// call. Configured from the admin Integrations page through the <c>integration:checkoutcom:*</c> settings.
 /// </summary>
-public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginStatus
+public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginStatus, IPluginEndpoints
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "checkoutcom";
@@ -54,15 +58,20 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <summary>Reads and checks the saved settings.</summary>
     private readonly CheckoutComSettings _settings;
 
+    /// <summary>Remembers the page created for each order number, in the plugin's own store.</summary>
+    private readonly CheckoutComPageStore _pages;
+
     /// <summary>Initializes the gateway; called by the plugin activator through its public constructor.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="httpClientFactory">Factory for the outbound HTTP client.</param>
+    /// <param name="store">The plugin's own store, which the host provides to a plugin that asks for it.</param>
     public CheckoutComPaymentGateway(
         IConfiguration configuration,
         ILogger<CheckoutComPaymentGateway> logger,
-        IHttpClientFactory httpClientFactory)
-        : this(configuration, logger, httpClientFactory.CreateClient(PluginId), TimeProvider.System)
+        IHttpClientFactory httpClientFactory,
+        IPluginStore store)
+        : this(configuration, logger, httpClientFactory.CreateClient(PluginId), store, TimeProvider.System)
     {
     }
 
@@ -73,11 +82,13 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="httpClient">HTTP client used for Checkout.com calls.</param>
+    /// <param name="store">The plugin's own store.</param>
     /// <param name="time">The clock the timeout of every call runs on.</param>
     internal CheckoutComPaymentGateway(
         IConfiguration configuration,
         ILogger<CheckoutComPaymentGateway> logger,
         HttpClient httpClient,
+        IPluginStore store,
         TimeProvider time)
         : base(PluginId, configuration, logger)
     {
@@ -85,6 +96,7 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
         _http = httpClient;
         _time = time;
         _settings = new CheckoutComSettings(GetConfig);
+        _pages = new CheckoutComPageStore(store);
     }
 
     /// <inheritdoc/>
@@ -109,6 +121,10 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
     /// <exception cref="ArgumentOutOfRangeException">The amount is not above zero.</exception>
     /// <exception cref="ArgumentException">The return URL is not an absolute https address.</exception>
     /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <remarks>
+    /// A retry for an order number whose page still accepts a payment of the same amount and currency gets that page
+    /// back instead of a second one.
+    /// </remarks>
     /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
     /// <exception cref="CheckoutComRefusalException">
     /// Checkout.com named no page, or a redirect address that is not its own.
@@ -133,7 +149,9 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
 
         var currency = _settings.Currency();
         var settings = _settings.PageSettings();
-        var page = await CreateClient(_settings.Mode()).CreatePaymentPageAsync(instruction, currency, settings, ct);
+        var mode = _settings.Mode();
+        var creation = new CheckoutComPageCreation(CreateClient(mode), _pages, mode, _logger);
+        var page = await creation.CreateOrReuseAsync(instruction, currency, settings, ct);
 
         if (string.IsNullOrEmpty(page.Id) || string.IsNullOrEmpty(page.RedirectUrl))
         {
@@ -242,6 +260,23 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
             requestId,
             instruction.AlreadyRefundedMinor,
             ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The one callback route is the webhook of Checkout.com. The delivery is verified against the key of the webhook
+    /// action of the configured mode and only asks the host to read the page of the order its event names, see
+    /// <see cref="CheckoutComWebhookEndpoint"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The <c>mode</c> setting is not understood.</exception>
+    public async Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        var mode = _settings.Mode();
+        var endpoint = new CheckoutComWebhookEndpoint(
+            new CheckoutComWebhookReader(), _pages, mode, _settings.WebhookSecret(mode), _logger);
+        return await endpoint.HandleAsync(call, ct);
     }
 
     /// <summary>Gets the currency the setting names, if it is one the plugin charges in.</summary>
