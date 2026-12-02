@@ -55,7 +55,13 @@ The key of the inactive mode may stay empty, but when it is saved the plugin use
 
 ## No webhook
 
-The plugin has no webhook route and declares no external origin. The SDK gives a callback no way to settle a payment, so such an endpoint would only cost a call to Checkout.com for every anonymous request and change nothing. Payments settle through `GetStatusAsync`, which the host's reconciliation polls and which always reads Checkout.com's own state.
+The plugin has no webhook route and declares no external origin. Payments settle through `GetStatusAsync`, which the host's reconciliation polls and which always reads Checkout.com's own state.
+
+A webhook that only asks the host to read an order sooner (`IPluginHostPaymentApi.RequestOrderReadAsync`, verified with the `Cko-Signature` header, the hex HMAC-SHA256 of the raw body keyed with the webhook key of the workflow) cannot be built for this plugin today. The host reads an order by the id this plugin reported, the id of the hosted payments page (`hpp_...`). A Checkout.com payment event (for example `payment_approved`, see https://www.checkout.com/docs/developer-resources/webhooks/webhook-event-types/payment_approved) names the payment (`data.id`, `pay_...`), the `reference` and the free-form `metadata`, and carries no page id; the page names its payment only after the payer paid (`payment_id` of the hosted payments page read), and no Checkout.com call finds a page from a payment. The plugin has no store at the time a page is created (`CreatePaymentAsync` gets none), so it cannot remember the page for the order either. A route that verified the signature but could not name the order to read would change nothing, so none is shipped. It needs either a page id in the payment event or a store for `CreatePaymentAsync` in the SDK.
+
+## Retried payment creation
+
+`POST /hosted-payments` is not among the endpoints for which Checkout.com documents the `Cko-Idempotency-Key` header (https://www.checkout.com/docs/developer-resources/api/idempotency lists `/payment-contexts`, `/payments`, authorizations, cancellations, captures, refunds, voids and `/transfers`). The plugin therefore sends no idempotency key when it creates a page, and a retry of a creation whose answer was lost creates a second page for the same order; only one of them is ever paid and the host settles through the page id it kept. Refunds and voids, which Checkout.com does document, are sent under an idempotency key (see Refund above).
 
 ## What the Checkout.com documentation confirms, and what is still assumed
 
