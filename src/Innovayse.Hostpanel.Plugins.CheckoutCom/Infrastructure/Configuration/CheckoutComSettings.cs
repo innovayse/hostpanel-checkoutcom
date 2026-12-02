@@ -103,6 +103,20 @@ internal sealed class CheckoutComSettings
         return key;
     }
 
+    /// <summary>Reads the key of the webhook action of a mode.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The trimmed key, or <see langword="null"/> while none is saved.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
+    public string? WebhookSecret(CheckoutComMode mode)
+    {
+        return Optional(mode switch
+        {
+            CheckoutComMode.Sandbox => CheckoutComConfigKeys.SandboxWebhookSecret,
+            CheckoutComMode.Production => CheckoutComConfigKeys.ProductionWebhookSecret,
+            _ => throw CheckoutComModes.Undefined(mode),
+        });
+    }
+
     /// <summary>
     /// Gets the address of the API of a mode, behind the account prefix saved for that mode if there is one.
     /// </summary>

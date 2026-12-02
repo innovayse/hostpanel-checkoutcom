@@ -19,6 +19,7 @@ internal static class CheckoutComStatusWords
     [
         new KeyValuePair<Enum, string>(CheckoutComPageStatus.PaymentReceived, "Payment Received"),
         new KeyValuePair<Enum, string>(CheckoutComPageStatus.Expired, "Expired"),
+        new KeyValuePair<Enum, string>(CheckoutComPageStatus.PaymentPending, "Payment Pending"),
         new KeyValuePair<Enum, string>(CheckoutComPaymentStatus.Voided, "Voided"),
         new KeyValuePair<Enum, string>(CheckoutComPaymentStatus.Captured, "Captured"),
         new KeyValuePair<Enum, string>(CheckoutComPaymentStatus.PartiallyRefunded, "Partially Refunded"),

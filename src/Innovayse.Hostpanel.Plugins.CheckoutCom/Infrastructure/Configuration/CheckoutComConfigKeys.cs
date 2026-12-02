@@ -12,6 +12,12 @@ internal static class CheckoutComConfigKeys
     /// <summary>The production secret key, used in production mode; stored encrypted by the host.</summary>
     public const string ProductionSecretKey = "production_secret_key";
 
+    /// <summary>The key of the webhook action of the sandbox workflow, used in sandbox mode; stored encrypted by the host.</summary>
+    public const string SandboxWebhookSecret = "sandbox_webhook_secret";
+
+    /// <summary>The key of the webhook action of the production workflow, used in production mode; stored encrypted by the host.</summary>
+    public const string ProductionWebhookSecret = "production_webhook_secret";
+
     /// <summary>The alphabetic ISO 4217 currency the plugin charges in.</summary>
     public const string Currency = "currency";
 

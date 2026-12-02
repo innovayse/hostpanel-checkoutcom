@@ -6,6 +6,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0]
+
+### Added
+
+- A `/webhook` callback route for Checkout.com payment events. A delivery is accepted only when its `Cko-Signature`
+  (the hex HMAC-SHA256 of the raw body, keyed with the new per-mode `sandbox_webhook_secret` or
+  `production_webhook_secret`) matches, compared in constant time. It never settles a payment: it only asks the host to
+  read the order, so a payer who finished is seen at once.
+- The plugin remembers, in its own store, which hosted payments page it created for each order number, for the webhook
+  to name the order and for a retried creation.
+
+### Changed
+
+- A retried creation for an order number whose page still accepts a payment of the same amount and currency returns
+  that page instead of creating a second one; a lapsed page, or a changed amount, creates a new page.
+
 ## [1.3.2]
 
 ### Fixed

@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -43,8 +44,11 @@ internal sealed class GatewayHarness
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var http = new HttpClient(handler ?? Handler);
-        Gateway = new CheckoutComPaymentGateway(configuration, Logger, http, time ?? TimeProvider.System);
+        Gateway = new CheckoutComPaymentGateway(configuration, Logger, http, Store, time ?? TimeProvider.System);
     }
+
+    /// <summary>Gets the plugin's own store the gateway keeps the pages of its orders in.</summary>
+    public InMemoryPluginStore Store { get; } = new();
 
     /// <summary>Gets the fake Checkout.com the gateway talks to.</summary>
     public FakeHttpMessageHandler Handler { get; } = new();
