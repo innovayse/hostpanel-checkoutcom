@@ -66,7 +66,7 @@ public sealed class CheckoutComReversalTests
         var status = await harness.Gateway.GetStatusAsync(CheckoutComSamples.PageId, default);
 
         Assert.Equal(GatewayPaymentState.Paid, status.State);
-        Assert.Single(harness.Logger.Warnings);
+        Assert.Contains(harness.Logger.Warnings, w => w.Template.Contains("a charge-back is not checked", StringComparison.Ordinal));
     }
 
     /// <summary>A paid payment made to store the card returns the stored card.</summary>
