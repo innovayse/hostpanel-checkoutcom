@@ -89,7 +89,9 @@ public sealed class CheckoutComGetStatusTests
         await ReadAsync(harness, "Payment Received", CheckoutComSamples.Payment("Captured"));
 
         var paths = harness.Handler.Requests.Select(r => r.Path).ToArray();
-        Assert.Equal(new[] { CheckoutComSamples.PagePath(), CheckoutComSamples.PaymentPath() }, paths);
+        Assert.Equal(
+            new[] { CheckoutComSamples.PagePath(), CheckoutComSamples.PaymentPath(), CheckoutComSamples.DisputesPath },
+            paths);
         var expectedAuthorization = "Bearer " + GatewayHarness.SandboxKey;
         Assert.All(
             harness.Handler.Requests,
