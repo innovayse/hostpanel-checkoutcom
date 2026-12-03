@@ -12,6 +12,9 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// <summary>The queued replies per <c>METHOD path</c> route.</summary>
     private readonly Dictionary<string, Queue<FakeReply>> _routes = new();
 
+    /// <summary>The replies a route gives when no reply was set up for it by <see cref="Reply"/> or <see cref="ReplyWith"/>.</summary>
+    private readonly Dictionary<string, FakeReply> _fallbacks = new();
+
     /// <summary>Gets every request received, in order.</summary>
     public List<RecordedRequest> Requests { get; } = new();
 
@@ -26,6 +29,18 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     public void Reply(HttpMethod method, string path, HttpStatusCode status, string body, string? apiKey = null)
     {
         Enqueue(method, path, apiKey, new FakeReply(status, body));
+    }
+
+    /// <summary>
+    /// Sets up the reply a route gives only when a test set up none for it, so a test that does set one up always wins.
+    /// </summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    /// <param name="status">The status to answer.</param>
+    /// <param name="body">The JSON body to answer.</param>
+    public void Fallback(HttpMethod method, string path, HttpStatusCode status, string body)
+    {
+        _fallbacks[RouteKey(method, path, null)] = new FakeReply(status, body);
     }
 
     /// <summary>Sets up a route with a reply that is more than a status and a body.</summary>
@@ -99,12 +114,16 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         headers.TryGetValue("Authorization", out var authorization);
         var key = RouteKey(request.Method, uri.AbsolutePath, authorization);
         var anyKey = RouteKey(request.Method, uri.AbsolutePath, null);
-        if (!_routes.TryGetValue(key, out var queue) && !_routes.TryGetValue(anyKey, out queue))
+        FakeReply reply;
+        if (_routes.TryGetValue(key, out var queue) || _routes.TryGetValue(anyKey, out queue))
+        {
+            reply = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
+        }
+        else if (!_fallbacks.TryGetValue(anyKey, out reply!))
         {
             throw new InvalidOperationException($"The fake Checkout.com has no reply for {key}.");
         }
 
-        var reply = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
         return new HttpResponseMessage(reply.Status)
         {
             Content = BuildContent(reply),
