@@ -61,7 +61,7 @@ public sealed class PluginManifestTests
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.Endpoints }, manifest.Capabilities.ToArray());
+        Assert.Equal(new[] { PluginCapabilities.Endpoints, PluginCapabilities.StoredCredentials }, manifest.Capabilities.ToArray());
         var callback = Assert.Single(manifest.Api.Callbacks);
         Assert.Equal(PluginRouteMethod.Post, callback.Method);
         Assert.Equal("/webhook", callback.Path);

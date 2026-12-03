@@ -39,4 +39,7 @@ internal enum CheckoutComPaymentStatus
     /// The payment was authorized and not captured: the money is held, not taken, and only a void gives it back.
     /// </summary>
     Authorized = 10,
+
+    /// <summary>The card was verified without taking money, the final status of a zero amount payment.</summary>
+    CardVerified = 11,
 }

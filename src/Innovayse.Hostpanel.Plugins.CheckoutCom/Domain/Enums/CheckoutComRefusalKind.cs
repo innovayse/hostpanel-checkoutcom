@@ -35,4 +35,22 @@ internal enum CheckoutComRefusalKind
 
     /// <summary>The answer to a page request names no page id or no redirect address.</summary>
     MissingPage = 10,
+
+    /// <summary>The host sent no usable e-mail address for a client whose customer record is to be made.</summary>
+    CustomerEmailMissing = 11,
+
+    /// <summary>The customer found for the e-mail address belongs to another client, so its cards are not shared.</summary>
+    CustomerOfAnotherClient = 12,
+
+    /// <summary>The answer to a customer request names no customer id.</summary>
+    MissingCustomer = 13,
+
+    /// <summary>The stored card is not one of the customer's, so it is never changed, removed or charged.</summary>
+    CardNotOfCustomer = 14,
+
+    /// <summary>The answer to a charge names no payment, or one that is not the payment that was asked for.</summary>
+    ChargeUnreadable = 15,
+
+    /// <summary>The address Checkout.com sends the payer to for authentication is not an https address.</summary>
+    ForeignAuthenticationAddress = 16,
 }

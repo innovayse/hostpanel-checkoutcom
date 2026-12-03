@@ -18,6 +18,9 @@ internal sealed class CheckoutComStatusReader
     /// <summary>The raw status handed to the host for a page Checkout.com does not know.</summary>
     private const string UnknownPageText = "NotFound";
 
+    /// <summary>The raw status handed to the host for a payment a dispute took back.</summary>
+    private const string ChargedBackText = "ChargedBack";
+
     /// <summary>The client to ask with.</summary>
     private readonly ICheckoutComApi _client;
 
@@ -85,6 +88,47 @@ internal sealed class CheckoutComStatusReader
         }
 
         var payment = await _client.GetPaymentAsync(page.PaymentId, ct);
-        return CheckoutComPaymentStatusMapper.Map(payment, page.PaymentId, _logger);
+        var mapped = CheckoutComPaymentStatusMapper.Map(payment, page.PaymentId, _logger);
+        if (mapped.State != GatewayPaymentState.Paid)
+        {
+            return mapped;
+        }
+
+        if (await ChargeBackStandsAsync(page.PaymentId, ct))
+        {
+            // A reversal is not a payment, so it carries no transaction id and no amount, as the SDK asks.
+            return new GatewayPaymentStatus(GatewayPaymentState.Reversed, null, ChargedBackText);
+        }
+
+        return payment.SaveRequested && payment.CustomerId is not null && payment.Source is { } card
+            ? mapped with { SavedMethod = CheckoutComStoredCredentials.ToSavedMethod(card, null) }
+            : mapped;
+    }
+
+    /// <summary>
+    /// Tells whether a dispute on the payment was decided against the merchant. A paid payment is only reversed on a
+    /// dispute status that takes the money back. A key that may not read disputes (a 4xx answer) leaves the payment
+    /// paid with a warning, because the payment itself is settled; a failure that may pass (no answer, 5xx, limit) is
+    /// raised, so the host reads again instead of missing a charge-back.
+    /// </summary>
+    /// <param name="paymentId">The id of the paid payment.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns><see langword="true"/> when a dispute of the payment stands.</returns>
+    /// <exception cref="CheckoutComApiException">The disputes could not be read for a reason that may pass.</exception>
+    private async Task<bool> ChargeBackStandsAsync(string paymentId, CancellationToken ct)
+    {
+        try
+        {
+            var disputes = await _client.ListDisputesAsync(paymentId, ct);
+            return disputes.Any(d => CheckoutComDisputeStates.IsChargedBack(d.Status)
+                && (d.PaymentId is null || string.Equals(d.PaymentId, paymentId, StringComparison.Ordinal)));
+        }
+        catch (CheckoutComApiException ex) when (ex.Kind is CheckoutComFailureKind.Refused or CheckoutComFailureKind.NotFound)
+        {
+            _logger.LogWarning(
+                "Checkout.com refused to list the disputes of payment {PaymentId}, so a charge-back is not checked",
+                paymentId);
+            return false;
+        }
     }
 }

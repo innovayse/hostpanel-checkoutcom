@@ -146,6 +146,98 @@ internal static class CheckoutComSamples
         return $"{{ {members} }}";
     }
 
+    /// <summary>The customer id every sample uses unless a test says otherwise.</summary>
+    public const string CustomerId = "cus_synthetic_1";
+
+    /// <summary>The stored card id every sample uses unless a test says otherwise.</summary>
+    public const string CardId = "src_synthetic_1";
+
+    /// <summary>The host's reference of the client every sample uses.</summary>
+    public const string ClientReference = "client-77";
+
+    /// <summary>The e-mail address of the client every sample uses.</summary>
+    public const string ClientEmail = "payer@example.org";
+
+    /// <summary>The path of the payments collection.</summary>
+    public const string PaymentsPath = "/payments";
+
+    /// <summary>The path of the customers collection.</summary>
+    public const string CustomersPath = "/customers";
+
+    /// <summary>The path of the disputes list.</summary>
+    public const string DisputesPath = "/disputes";
+
+    /// <summary>
+    /// Gets the path of one customer the way the request reaches the fake: escaped by the plugin and then normalized by
+    /// the address parser, so a test names the route the same way the fake sees it.
+    /// </summary>
+    /// <param name="id">The customer id or e-mail address.</param>
+    /// <returns>The path.</returns>
+    public static string CustomerPath(string id = CustomerId)
+    {
+        return new Uri("https://api.sandbox.checkout.com/customers/" + Uri.EscapeDataString(id)).AbsolutePath;
+    }
+
+    /// <summary>Gets the path of one stored card.</summary>
+    /// <param name="id">The instrument id.</param>
+    /// <returns>The path.</returns>
+    public static string InstrumentPath(string id = CardId)
+    {
+        return $"/instruments/{id}";
+    }
+
+    /// <summary>Builds a customer answer with cards stored for it.</summary>
+    /// <param name="clientReference">The client reference in the metadata; <see langword="null"/> leaves it out.</param>
+    /// <param name="defaultId">The id of the default card; <see langword="null"/> leaves it out.</param>
+    /// <param name="cardIds">The ids of the cards stored for the customer.</param>
+    /// <returns>The JSON body.</returns>
+    public static string Customer(string? clientReference, string? defaultId, params string[] cardIds)
+    {
+        var cards = string.Join(
+            ", ",
+            cardIds.Select(id => $"{{ \"id\": \"{id}\", \"type\": \"card\", \"scheme\": \"Visa\", "
+                + "\"last4\": \"4242\", \"expiry_month\": 12, \"expiry_year\": 2031 }"));
+        var metadata = clientReference is null ? string.Empty : $", \"metadata\": {{ \"clientReference\": \"{clientReference}\" }}";
+        var defaultMember = defaultId is null ? string.Empty : $", \"default\": \"{defaultId}\"";
+        return $"{{ \"id\": \"{CustomerId}\"{defaultMember}{metadata}, \"instruments\": [{cards}] }}";
+    }
+
+    /// <summary>Builds the answer of a payment made with a stored card.</summary>
+    /// <param name="status">The payment status word.</param>
+    /// <param name="approved">Whether the payment was approved.</param>
+    /// <param name="redirect">The authentication address; <see langword="null"/> leaves the link out.</param>
+    /// <returns>The JSON body.</returns>
+    public static string Charge(string status, bool approved = true, string? redirect = null)
+    {
+        var links = redirect is null ? string.Empty : $", \"_links\": {{ \"redirect\": {{ \"href\": \"{redirect}\" }} }}";
+        return $"{{ \"id\": \"{PaymentId}\", \"approved\": {(approved ? "true" : "false")}, \"status\": \"{status}\"{links} }}";
+    }
+
+    /// <summary>Builds a payment answer that carries a reference, a customer and a stored card.</summary>
+    /// <param name="status">The payment status word.</param>
+    /// <param name="reference">The reference of the payment.</param>
+    /// <param name="saveRequested">Whether the metadata records the request to store the card.</param>
+    /// <returns>The JSON body.</returns>
+    public static string CardPayment(string status, string reference, bool saveRequested = false)
+    {
+        var metadata = saveRequested ? ", \"metadata\": { \"savePaymentMethod\": true }" : string.Empty;
+        return $"{{ \"id\": \"{PaymentId}\", \"status\": \"{status}\", \"amount\": 2500, \"currency\": \"EUR\", "
+            + $"\"reference\": \"{reference}\", \"customer\": {{ \"id\": \"{CustomerId}\" }}, "
+            + $"\"source\": {{ \"id\": \"{CardId}\", \"type\": \"card\", \"scheme\": \"Visa\", \"last4\": \"4242\", "
+            + $"\"expiry_month\": 12, \"expiry_year\": 2031 }}{metadata} }}";
+    }
+
+    /// <summary>Builds the disputes list answer.</summary>
+    /// <param name="statuses">The status of each dispute.</param>
+    /// <returns>The JSON body.</returns>
+    public static string Disputes(params string[] statuses)
+    {
+        var items = string.Join(
+            ", ",
+            statuses.Select((status, i) => $"{{ \"id\": \"dsp_{i}\", \"status\": \"{status}\", \"payment_id\": \"{PaymentId}\" }}"));
+        return $"{{ \"data\": [{items}] }}";
+    }
+
     /// <summary>Pads a JSON body with trailing white space to an exact length in bytes.</summary>
     /// <param name="json">The body; ASCII only, so that its length in characters is its length in bytes.</param>
     /// <param name="length">The length to reach; not shorter than the body.</param>

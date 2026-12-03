@@ -6,6 +6,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0]
+
+### Added
+
+- Stored cards for renewals: the plugin implements `IStoredCredentialPlugin` (capability `storedCredentials`). A card is stored by a hosted page that takes no money and is bound to a Checkout.com customer, or by a purchase the payer agreed to store (the stored card then comes back in the paid status). A renewal is a merchant initiated payment with the stored card, idempotent on the host's key and found again by it. A card is only listed, changed, removed or charged after it is found among the cards of the customer the host names, and a customer is never shared between clients: the e-mail address is matched to the client reference in the customer's metadata.
+- A paid payment whose dispute was lost is reported as `Reversed`, a state of SDK 3.19.0. The webhook also reacts to `dispute_*` events, which ask the host to read the order.
+- Every page asks for 3-D Secure (`3ds.enabled`).
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.19.0, the manifest names it in `sdkPackageVersion`, and `minHostVersion` is 0.12.0, the first host release that ships it.
+- The README's list of unverified assumptions is rechecked against Checkout.com's request model: the billing requirement is confirmed, the capture assumption is dropped because every page sends `capture: true`, and the new calls are listed.
+
 ## [1.4.0]
 
 ### Added

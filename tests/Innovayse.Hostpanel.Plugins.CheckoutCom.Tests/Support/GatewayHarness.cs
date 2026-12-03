@@ -44,6 +44,9 @@ internal sealed class GatewayHarness
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var http = new HttpClient(handler ?? Handler);
+
+        // Every paid read asks for the disputes of the payment; unless a test says otherwise there are none.
+        Handler.Reply(HttpMethod.Get, "/disputes", System.Net.HttpStatusCode.OK, "{ \"data\": [] }");
         Gateway = new CheckoutComPaymentGateway(configuration, Logger, http, Store, time ?? TimeProvider.System);
     }
 
