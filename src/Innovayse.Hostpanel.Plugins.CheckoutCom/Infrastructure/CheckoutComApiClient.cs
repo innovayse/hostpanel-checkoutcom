@@ -174,6 +174,144 @@ internal sealed class CheckoutComApiClient : ICheckoutComApi
         return Read<CheckoutComVoidWire>(text, operation).ToDomain();
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    public async Task<CheckoutComPaymentPage> CreateCardSavePageAsync(
+        string customerId,
+        string reference,
+        string returnUrl,
+        CheckoutComCurrency currency,
+        CheckoutComPageSettings settings,
+        CancellationToken ct)
+    {
+        var request = CheckoutComPaymentPageRequestWire.ForCardSave(customerId, reference, returnUrl, currency, settings);
+        var operation = CheckoutComOperations.CreatePaymentPage;
+        var text = await SendAsync(
+            HttpMethod.Post, CheckoutComEndpoints.HostedPayments, operation, JsonSerializer.Serialize(request), null, ct);
+        return Read<CheckoutComPaymentPageWire>(text, operation).ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    public async Task<string?> CreateCustomerAsync(
+        string email,
+        string? name,
+        string clientReference,
+        CancellationToken ct)
+    {
+        var body = JsonSerializer.Serialize(new CheckoutComCreateCustomerRequestWire(email, name, new CheckoutComClientMetadataWire(clientReference)));
+        var operation = CheckoutComOperations.CreateCustomer;
+        var text = await SendAsync(HttpMethod.Post, CheckoutComEndpoints.Customers, operation, body, null, ct);
+        return Read<CheckoutComCreatedWire>(text, operation).Id;
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    public async Task<CheckoutComCustomer?> GetCustomerAsync(string customerId, CancellationToken ct)
+    {
+        var operation = CheckoutComOperations.GetCustomer;
+        try
+        {
+            var text = await SendAsync(
+                HttpMethod.Get, CheckoutComEndpoints.Customer(customerId), operation, null, null, ct);
+            return Read<CheckoutComCustomerDetailsWire>(text, operation).ToDomain();
+        }
+        catch (CheckoutComApiException ex) when (ex.Kind == CheckoutComFailureKind.NotFound)
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    public async Task SetDefaultInstrumentAsync(string customerId, string instrumentId, CancellationToken ct)
+    {
+        var body = JsonSerializer.Serialize(new CheckoutComDefaultInstrumentRequestWire(instrumentId));
+        await SendAsync(
+            HttpMethod.Patch,
+            CheckoutComEndpoints.Customer(customerId),
+            CheckoutComOperations.SetDefaultInstrument,
+            body,
+            null,
+            ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    public async Task DeleteInstrumentAsync(string instrumentId, CancellationToken ct)
+    {
+        await SendAsync(
+            HttpMethod.Delete,
+            CheckoutComEndpoints.Instrument(instrumentId),
+            CheckoutComOperations.DeleteInstrument,
+            null,
+            null,
+            ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    /// <exception cref="FormatException">The idempotency key is not a valid header value; nothing is sent.</exception>
+    public async Task<CheckoutComCharge> CreateChargeAsync(
+        string customerId,
+        string instrumentId,
+        long amountMinor,
+        CheckoutComCurrency currency,
+        string idempotencyKey,
+        string description,
+        string? returnUrl,
+        string? processingChannelId,
+        CancellationToken ct)
+    {
+        var request = new CheckoutComChargeRequestWire(
+            new CheckoutComStoredSourceWire(instrumentId),
+            new CheckoutComCustomerWire(null, customerId),
+            amountMinor,
+            currency.Alpha,
+            idempotencyKey,
+            description,
+            processingChannelId,
+            returnUrl,
+            returnUrl);
+        var operation = CheckoutComOperations.CreateCharge;
+        var text = await SendAsync(
+            HttpMethod.Post,
+            CheckoutComEndpoints.Payments,
+            operation,
+            JsonSerializer.Serialize(request),
+            idempotencyKey,
+            ct);
+        return Read<CheckoutComChargeWire>(text, operation).ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    public async Task<IReadOnlyList<CheckoutComPayment>> FindPaymentsByReferenceAsync(
+        string reference,
+        CancellationToken ct)
+    {
+        var operation = CheckoutComOperations.FindPaymentsByReference;
+        var text = await SendAsync(
+            HttpMethod.Get, CheckoutComEndpoints.PaymentsByReference(reference), operation, null, null, ct);
+        return (Read<CheckoutComPaymentListWire>(text, operation).Data ?? [])
+            .OfType<CheckoutComPaymentWire>()
+            .Select(payment => payment.ToDomain())
+            .ToList();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused the call or could not be reached.</exception>
+    public async Task<IReadOnlyList<CheckoutComDispute>> ListDisputesAsync(string paymentId, CancellationToken ct)
+    {
+        var operation = CheckoutComOperations.ListDisputes;
+        var text = await SendAsync(
+            HttpMethod.Get, CheckoutComEndpoints.DisputesOfPayment(paymentId), operation, null, null, ct);
+        return (Read<CheckoutComDisputeListWire>(text, operation).Data ?? [])
+            .OfType<CheckoutComDisputeWire>()
+            .Select(dispute => dispute.ToDomain())
+            .ToList();
+    }
+
     /// <summary>Sends an authorised call and returns the body of a success answer.</summary>
     /// <param name="method">The HTTP method.</param>
     /// <param name="path">The path below the API host.</param>

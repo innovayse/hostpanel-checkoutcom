@@ -128,6 +128,23 @@ public sealed class CheckoutComWebhookTests
         Assert.Empty(host.Requested);
     }
 
+    /// <summary>A dispute event names the payment's order, so the host reads it and can see a charge-back.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_SignedDisputeEvent_AsksTheHostToReadThePage()
+    {
+        var harness = Harness();
+        await RememberPageAsync(harness);
+        var host = new RecordingPaymentHostApi();
+        var body = WebhookCalls.DisputeEvent("dispute_lost", OrderNumber);
+
+        var reply = await harness.Gateway.HandleAsync(
+            WebhookCalls.Call(body, WebhookCalls.Sign(body, WebhookCalls.Secret), host), default);
+
+        Assert.Equal(200, reply.Status);
+        Assert.Equal(new[] { CheckoutComSamples.PageId }, host.Requested.ToArray());
+    }
+
     /// <summary>A page remembered in the other mode is not read by an event of this mode.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

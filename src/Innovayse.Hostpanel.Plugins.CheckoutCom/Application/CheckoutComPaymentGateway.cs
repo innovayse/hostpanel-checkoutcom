@@ -5,6 +5,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
 using Hostpanel.Sdk.Plugins.Store;
+using Hostpanel.Sdk.Plugins.StoredCredentials;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain;
 using Innovayse.Hostpanel.Plugins.CheckoutCom.Domain.Enums;
@@ -26,9 +27,11 @@ namespace Innovayse.Hostpanel.Plugins.CheckoutCom.Application;
 /// <see cref="CheckoutComWebhookEndpoint"/>. A retried creation reuses the page still open for the order, see
 /// <see cref="CheckoutComPageCreation"/>. It does not implement
 /// <see cref="IPaymentCancelPlugin"/>: a hosted payments page that nobody pays lapses on Checkout.com's side without a
-/// call. Configured from the admin Integrations page through the <c>integration:checkoutcom:*</c> settings.
+/// call. It keeps cards for renewals: a client's card is stored by a hosted page that takes no money (or by the page of
+/// a purchase the payer agreed to store), and a later renewal is a merchant initiated payment with the stored card, see
+/// <see cref="CheckoutComStoredCredentials"/>. A dispute lost on a paid payment is reported as reversed. Configured from the admin Integrations page through the <c>integration:checkoutcom:*</c> settings.
 /// </summary>
-public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlugin, IPluginStatus, IPluginEndpoints
+public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IStoredCredentialPlugin, IPluginStatus, IPluginEndpoints
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "checkoutcom";
@@ -277,6 +280,88 @@ public sealed class CheckoutComPaymentGateway : PaymentGatewayBase, IPaymentPlug
         var endpoint = new CheckoutComWebhookEndpoint(
             new CheckoutComWebhookReader(), _pages, mode, _settings.WebhookSecret(mode), _logger);
         return await endpoint.HandleAsync(call, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="CheckoutComRefusalException">See <see cref="CheckoutComStoredCredentials"/>.</exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
+    public async Task<CredentialCustomerResult> EnsureCustomerAsync(CredentialCustomerContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return await StoredCredentials().EnsureCustomerAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="ArgumentException">The return address is not an absolute https address.</exception>
+    /// <exception cref="CheckoutComRefusalException">See <see cref="CheckoutComStoredCredentials"/>.</exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
+    public async Task<SaveMethodSession> BeginSaveMethodAsync(SaveMethodContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return await StoredCredentials().BeginSaveMethodAsync(context, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
+    public async Task<SavedMethodResult> CompleteSaveMethodAsync(string sessionId, CancellationToken ct)
+    {
+        return await StoredCredentials().CompleteSaveMethodAsync(sessionId, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="CheckoutComRefusalException">See <see cref="CheckoutComStoredCredentials"/>.</exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
+    public async Task<StoredChargeResult> ChargeAsync(StoredChargeInstruction instruction, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(instruction);
+        return await StoredCredentials().ChargeAsync(instruction, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
+    public async Task<StoredChargeLookup> FindChargeAsync(string customerRef, string idempotencyKey, CancellationToken ct)
+    {
+        return await StoredCredentials().FindChargeAsync(customerRef, idempotencyKey, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
+    public async Task<IReadOnlyList<SavedMethod>> ListMethodsAsync(string customerRef, CancellationToken ct)
+    {
+        return await StoredCredentials().ListMethodsAsync(customerRef, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="CheckoutComRefusalException">The card is not one of the customer's.</exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
+    public async Task SetDefaultMethodAsync(string customerRef, string methodRef, CancellationToken ct)
+    {
+        await StoredCredentials().SetDefaultMethodAsync(customerRef, methodRef, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="CheckoutComRefusalException">The card is not one of the customer's.</exception>
+    /// <exception cref="CheckoutComApiException">Checkout.com refused a call or could not be reached.</exception>
+    public async Task RemoveMethodAsync(string customerRef, string methodRef, CancellationToken ct)
+    {
+        await StoredCredentials().RemoveMethodAsync(customerRef, methodRef, ct);
+    }
+
+    /// <summary>Builds the stored card behaviour for the mode and the currency the settings name.</summary>
+    /// <returns>The behaviour, with a client for the key of the configured mode.</returns>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    private CheckoutComStoredCredentials StoredCredentials()
+    {
+        return new CheckoutComStoredCredentials(
+            CreateClient(_settings.Mode()), _settings.Currency(), _settings.PageSettings(), _logger);
     }
 
     /// <summary>Gets the currency the setting names, if it is one the plugin charges in.</summary>

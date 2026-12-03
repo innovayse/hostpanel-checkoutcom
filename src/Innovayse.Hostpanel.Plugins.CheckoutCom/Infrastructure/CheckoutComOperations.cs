@@ -20,4 +20,25 @@ internal static class CheckoutComOperations
 
     /// <summary>Creating a void.</summary>
     public const string CreateVoid = "create void";
+
+    /// <summary>Creating a customer.</summary>
+    public const string CreateCustomer = "create customer";
+
+    /// <summary>Reading a customer with its stored cards.</summary>
+    public const string GetCustomer = "get customer";
+
+    /// <summary>Making a stored card the default of a customer.</summary>
+    public const string SetDefaultInstrument = "set default instrument";
+
+    /// <summary>Removing a stored card.</summary>
+    public const string DeleteInstrument = "delete instrument";
+
+    /// <summary>Charging a stored card.</summary>
+    public const string CreateCharge = "create charge";
+
+    /// <summary>Listing the payments made with a reference.</summary>
+    public const string FindPaymentsByReference = "find payments by reference";
+
+    /// <summary>Listing the disputes of a payment.</summary>
+    public const string ListDisputes = "list disputes";
 }

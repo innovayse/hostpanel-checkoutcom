@@ -14,6 +14,6 @@ internal sealed record CheckoutComWebhookWire(
     /// <returns>The event.</returns>
     public CheckoutComWebhookEvent ToDomain()
     {
-        return new CheckoutComWebhookEvent(Type, Data?.Reference);
+        return new CheckoutComWebhookEvent(Type, Data?.Reference, Data?.PaymentReference);
     }
 }

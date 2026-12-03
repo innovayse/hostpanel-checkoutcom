@@ -28,6 +28,16 @@ internal static class WebhookCalls
             + "\"action_id\":\"act_synthetic\",\"reference\":\"" + reference + "\",\"amount\":1050,\"currency\":\"EUR\"}}";
     }
 
+    /// <summary>A dispute event, reduced to the members the plugin reads.</summary>
+    /// <param name="type">The event type.</param>
+    /// <param name="paymentReference">The reference of the payment the dispute is on.</param>
+    /// <returns>The body text.</returns>
+    public static string DisputeEvent(string type, string paymentReference)
+    {
+        return "{\"id\":\"evt_synthetic\",\"type\":\"" + type + "\",\"data\":{\"id\":\"dsp_synthetic\","
+            + "\"payment_id\":\"pay_synthetic_1\",\"payment_reference\":\"" + paymentReference + "\"}}";
+    }
+
     /// <summary>Signs a body the way Checkout.com does.</summary>
     /// <param name="body">The body text.</param>
     /// <param name="secret">The key to sign with.</param>

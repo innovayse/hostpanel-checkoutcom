@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.CheckoutCom</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.CheckoutCom</RootNamespace>
-    <Version>1.4.0</Version>
-    <Description>Checkout.com payment gateway plugin for Hostpanel: hosted payments page, a webhook that speeds the status read up, refunds, voids and a connection check.</Description>
+    <Version>1.5.0</Version>
+    <Description>Checkout.com payment gateway plugin for Hostpanel: hosted payments page, a webhook that speeds the status read up, refunds, voids, stored cards for renewals, charge-back reversal and a connection check.</Description>
   </PropertyGroup>
 
   <ItemGroup>
